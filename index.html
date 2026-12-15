@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#00463c"><title>Biomed Endorsement</title><script>
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0a2d6e"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Endorsement"><title>Biomed Endorsement</title><script>
 /* ===== Firebase project settings – filled in once (safe to be public: access is controlled by logins + security rules) ===== */
 window.FIREBASE_CONFIG = {"apiKey":"AIzaSyDO-ExsJJiUpiomn3TjbHLMxoP0O4MBhIo","authDomain":"mair-equipment-audit.firebaseapp.com","projectId":"mair-equipment-audit","storageBucket":"mair-equipment-audit.firebasestorage.app","messagingSenderId":"858188173440","appId":"1:858188173440:web:030092fdd35754942f5665"};
 </script>
@@ -47,9 +47,12 @@ async function boot() {
 boot().catch(e => { window.FBX_ERR = 'load: ' + (e && e.message || e); }).finally(() => { window.FBX_DONE = 1; dispatchEvent(new Event('fbx')); });
 </script>
 </head><body><style>
-:root{--g:#00463c;--g2:#0a6b5c;--pri:#0095d4;--ink:#17212b;--mut:#6b7686;--line:#e4e9ef;--bg:#f2f5f8;--todo:#64748b;--doing:#0095d4;--block:#d97706;--done:#16a34a;--bad:#dc2626}
+:root{--g:#0a2d6e;--g2:#1166c9;--pri:#0095d4;--ink:#17212b;--mut:#6b7686;--line:#e4e9ef;--bg:#f2f5f8;--todo:#64748b;--doing:#0095d4;--block:#d97706;--done:#16a34a;--bad:#dc2626}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",Roboto,Arial,sans-serif}
-header{background:var(--g);color:#fff;padding:10px 16px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:5}
+header .brand{display:flex;align-items:center;gap:10px;margin-right:auto}header .lg svg{width:40px;height:40px;display:block;filter:drop-shadow(0 2px 4px #0004)}header h1{margin:0;font-size:18px;letter-spacing:.2px}header .tag{font-size:11px;opacity:.85;display:flex;align-items:center;gap:4px;letter-spacing:.6px;text-transform:uppercase}header .tag i{width:7px;height:7px;border-radius:50%;display:inline-block;margin-left:4px}
+@media(max-width:560px){header{padding:8px 10px;gap:6px}header h1{font-size:15.5px}header .lg svg{width:34px;height:34px}header .pill{font-size:11px;padding:3px 7px}#online{display:none}}
+.signlogo{text-align:center;margin:-4px 0 10px}.signlogo svg{width:72px;height:72px}.signlogo b{display:block;color:var(--g);font-size:17px;margin-top:6px}.signlogo small{color:var(--mut);letter-spacing:.6px}
+header{background:linear-gradient(100deg,#062a66,#0b4aa2 60%,#1166c9);box-shadow:0 2px 10px #062a6640;color:#fff;padding:10px 16px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:5}
 header h1{font-size:17px;margin:0;flex:1}header .pill{background:rgba(255,255,255,.16);color:#fff}
 nav.tabs{display:flex;gap:4px;background:#fff;border-bottom:1px solid var(--line);padding:0 12px;position:sticky;top:48px;z-index:4;overflow-x:auto}
 nav.tabs button{border:0;background:none;padding:11px 14px;font:inherit;font-weight:600;color:var(--mut);border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap}
@@ -93,7 +96,7 @@ section[hidden]{display:none}.hint{color:var(--mut);font-size:12.5px}.empty{colo
 .flt{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.flt>*{flex:1 1 150px}
 table.t{width:100%;border-collapse:collapse;font-size:13px}table.t th,table.t td{padding:7px;border-bottom:1px solid var(--line);text-align:left}table.t th{color:var(--mut);font-size:12px}table.t tr{cursor:pointer}
 </style>
-<header><h1>📋 Biomed Endorsement</h1><span class="pill" id="online"></span><span class="pill" id="save">Connecting…</span><span class="pill" id="who"></span></header>
+<header><div class="brand"><span class="lg" id="lgH"></span><div><h1>Biomed Endorsement</h1><div class="tag"><i style="background:#ff5a5f"></i>ED <i style="background:#3ec3ff"></i>ICU <i style="background:#7ee08a"></i>Clinics</div></div></div><span class="pill" id="online"></span><span class="pill" id="save">Connecting…</span><span class="pill" id="who"></span></header>
 <nav class="tabs" id="tabs"><button data-t="dash" class="on">Dashboard</button><button data-t="board">Board</button><button data-t="list">All tasks</button><button data-t="ho">Shift handover</button><button data-t="me">Account</button></nav>
 <main>
 <section id="t-dash">
@@ -138,6 +141,8 @@ const ago=t=>{const s=(Date.now()-new Date(t))/1000;return s<60?'just now':s<360
 function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2600)}
 const ST={todo:'To start',doing:'Ongoing',blocked:'On hold / waiting',done:'Done'},STC={todo:'var(--todo)',doing:'var(--doing)',blocked:'var(--block)',done:'var(--done)'};
 const PRI=['High','Medium','Low'],CAT=['Breakdown / repair','PPM','Installation','Procurement / PRF','Vendor follow-up','Calibration','Inspection','Admin','Other'];
+const LOGO=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1166c9"/><stop offset="1" stop-color="#062a66"/></linearGradient><linearGradient id="pl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7fe0ff"/><stop offset="1" stop-color="#3ec3ff"/></linearGradient></defs><rect width="96" height="96" rx="22" fill="url(#bg)"/><g opacity=".22"><rect x="45" y="9" width="6" height="9" rx="1.5" fill="#fff" transform="rotate(0 48 46)"/><rect x="45" y="9" width="6" height="9" rx="1.5" fill="#fff" transform="rotate(36 48 46)"/><rect x="45" y="9" width="6" height="9" rx="1.5" fill="#fff" transform="rotate(72 48 46)"/><rect x="45" y="9" width="6" height="9" rx="1.5" fill="#fff" transform="rotate(108 48 46)"/><rect x="45" y="9" width="6" height="9" rx="1.5" fill="#fff" transform="rotate(144 48 46)"/><rect x="45" y="9" width="6" height="9" rx="1.5" fill="#fff" transform="rotate(180 48 46)"/><rect x="45" y="9" width="6" height="9" rx="1.5" fill="#fff" transform="rotate(216 48 46)"/><rect x="45" y="9" width="6" height="9" rx="1.5" fill="#fff" transform="rotate(252 48 46)"/><rect x="45" y="9" width="6" height="9" rx="1.5" fill="#fff" transform="rotate(288 48 46)"/><rect x="45" y="9" width="6" height="9" rx="1.5" fill="#fff" transform="rotate(324 48 46)"/><circle cx="48" cy="46" r="31" fill="none" stroke="#fff" stroke-width="6"/></g><path d="M39 22h18v15h15v18H57v15H39V55H24V37h15z" fill="#fff"/><path d="M12 46h24l5-11 7 22 6-15 4 4h26" fill="none" stroke="url(#pl)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 46h24l5-11 7 22 6-15 4 4h26" fill="none" stroke="#0a3d8f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="25" cy="80" r="4" fill="#ff5a5f"/><circle cx="48" cy="84" r="4" fill="#3ec3ff"/><circle cx="71" cy="80" r="4" fill="#7ee08a"/></svg>`;const LOGOIMG=new Image();LOGOIMG.src='data:image/svg+xml;base64,'+btoa(LOGO);
+document.getElementById('lgH').innerHTML=LOGO;{const l=document.createElement('link');l.rel='icon';l.href=LOGOIMG.src;document.head.appendChild(l)}
 let ASSETS={},DEPTS=[],ACH={};let ME=null,MEDOC=null,ROSTER=null,TASKS={},HOS={},ONLINE={},PENDING=0,READY=false,TAB='dash';
 function dialog(t,b,f){$('dT').textContent=t;$('dB').innerHTML=b;$('dF').innerHTML=f||'';if(!$('dlg').open)$('dlg').showModal()}
 function status(){const s=$('save');s.textContent=!READY?'Connecting…':!navigator.onLine?'Offline · will sync':PENDING?'Saving…':'✓ Saved online'}
@@ -147,7 +152,7 @@ const people=()=>((ROSTER&&ROSTER.users)||[]).map(u=>u.name).sort();
 const overdue=t=>t.due&&t.status!=='done'&&t.due<today();
 const list=()=>Object.entries(TASKS).map(([id,t])=>Object.assign({id},t));
 /* ---------- sign-in ---------- */
-function signIn(msg){return new Promise(res=>{const names=people();dialog('Sign in',`<label class="l">Your name</label><select id="siN">${names.map(n=>`<option>${esc(n)}</option>`)}</select><label class="l">Password</label><input type="password" id="siP"><p class="hint">First time? Use the one-time password you were given. Forgot it? Ask an admin.</p><p id="siE" style="color:var(--bad)">${esc(msg||'')}</p>`,'<button class="b pri" id="siGo">Sign in</button>');
+function signIn(msg){return new Promise(res=>{const names=people();dialog('Sign in',`<div class="signlogo">${LOGO}<b>Biomed Endorsement</b><small>ED · ICU · CLINICS — Biomedical Engineering</small></div><label class="l">Your name</label><select id="siN">${names.map(n=>`<option>${esc(n)}</option>`)}</select><label class="l">Password</label><input type="password" id="siP"><p class="hint">First time? Use the one-time password you were given. Forgot it? Ask an admin.</p><p id="siE" style="color:var(--bad)">${esc(msg||'')}</p>`,'<button class="b pri" id="siGo">Sign in</button>');
  $('dlg').oncancel=e=>e.preventDefault();const last=localStorage.getItem('endorse_lastname');if(last&&names.includes(last))$('siN').value=last;
  const go=async()=>{const u=ROSTER.users.find(x=>x.name===$('siN').value);try{await FBX.signIn(u.email,$('siP').value);localStorage.setItem('endorse_lastname',u.name);$('dlg').close();res()}catch(e){$('siE').textContent=/invalid|wrong/.test(e.code||'')?'Wrong password.':'Could not sign in: '+(e.code||e.message)}};
  $('siGo').onclick=go;$('siP').onkeydown=e=>{if(e.key==='Enter')go()}})}
@@ -260,7 +265,7 @@ function shareGen(){const T=shareSel(),dep=[$('sDep').value,$('sLoc').value.trim
  const wrap=(s,w,f)=>{x.font=f;const o=[];let l='';for(const wd of String(s).split(' ')){const tt=l?l+' '+wd:wd;if(x.measureText(tt).width>w&&l){o.push(l);l=wd}else l=tt}if(l)o.push(l);return o};
  const rows=T.map(t=>{const a=wrap(t.title+(t.asset?'  ·  '+t.asset:''),W-2*P-200,'bold 28px system-ui,Segoe UI,Arial');const meta=[!dep?[t.dept,t.loc].filter(Boolean).join(', '):'',t.owner?'👤 '+t.owner:'',t.due&&t.status!=='done'?'Due '+t.due.slice(8)+'/'+t.due.slice(5,7):''].filter(Boolean).join('   ');const n=wn&&lastTxt(t)?wrap('💬 '+lastTxt(t),W-2*P-60,'24px system-ui,Segoe UI,Arial').slice(0,3):[];return{t,a,meta,n,h:28+a.length*36+(meta?32:0)+n.length*32+24}});
  const H=Math.max(560,300+rows.reduce((s,r)=>s+r.h+14,0)+(T.length?0:80)+80);cv.width=W;cv.height=H;
- x.fillStyle='#f2f5f8';x.fillRect(0,0,W,H);x.fillStyle='#00463c';x.fillRect(0,0,W,150);x.fillStyle='#fff';x.font='bold 44px system-ui,Segoe UI,Arial';x.fillText(title,P,72);x.font='28px system-ui,Segoe UI,Arial';x.fillStyle='#cfe7e2';x.fillText((dep?dep+'  ·  ':'')+today,P,120);
+ x.fillStyle='#f2f5f8';x.fillRect(0,0,W,H);const hg=x.createLinearGradient(0,0,W,150);hg.addColorStop(0,'#062a66');hg.addColorStop(1,'#1166c9');x.fillStyle=hg;x.fillRect(0,0,W,150);try{x.drawImage(LOGOIMG,W-P-100,25,100,100)}catch(e){}x.fillStyle='#fff';x.font='bold 44px system-ui,Segoe UI,Arial';x.fillText(title,P,72);x.font='28px system-ui,Segoe UI,Arial';x.fillStyle='#cfe0ff';x.fillText((dep?dep+'  ·  ':'')+today,P,120);
  const ks=order.map(k=>[k,T.filter(t=>t.status===k).length]),kw=(W-2*P-3*16)/4;ks.forEach(([k,n],i)=>{const X=P+i*(kw+16),Y=176;x.fillStyle='#fff';rr(x,X,Y,kw,100,16);x.fill();x.fillStyle=col[k];x.fillRect(X,Y+14,6,72);x.font='bold 44px system-ui,Arial';x.fillText(n,X+24,Y+56);x.fillStyle='#6b7686';x.font='22px system-ui,Arial';x.fillText(ST[k],X+24,Y+86)});
  let y=310;if(!T.length){x.fillStyle='#6b7686';x.font='28px system-ui,Arial';x.fillText('No tasks to report for this selection.',P,y+30)}
  for(const r of rows){x.fillStyle='#fff';rr(x,P,y,W-2*P,r.h,16);x.fill();x.fillStyle=col[r.t.status];rr(x,P,y,8,r.h,4);x.fill();
@@ -268,7 +273,7 @@ function shareGen(){const T=shareSel(),dep=[$('sDep').value,$('sLoc').value.trim
   let yy=y+50;x.fillStyle='#17212b';x.font='bold 28px system-ui,Segoe UI,Arial';for(const l of r.a){x.fillText(l,P+30,yy);yy+=36}
   if(r.meta){x.fillStyle='#6b7686';x.font='22px system-ui,Arial';x.fillText(r.meta,P+30,yy-4);yy+=32}
   x.fillStyle='#334155';x.font='24px system-ui,Segoe UI,Arial';for(const l of r.n){x.fillText(l,P+30,yy);yy+=32}y+=r.h+14}
- x.fillStyle='#6b7686';x.font='20px system-ui,Arial';x.fillText('Biomedical Engineering · Mediclinic Airport Road · generated '+fmt(new Date().toISOString()),P,H-32);
+ x.fillStyle='#6b7686';x.font='20px system-ui,Arial';x.fillText('Biomed Endorsement · ED · ICU · Clinics · generated '+fmt(new Date().toISOString()),P,H-32);
  $('shImg').src=cv.toDataURL('image/png')}
 function rr(x,a,b,w,h,r){x.beginPath();x.moveTo(a+r,b);x.arcTo(a+w,b,a+w,b+h,r);x.arcTo(a+w,b+h,a,b+h,r);x.arcTo(a,b+h,a,b,r);x.arcTo(a,b,a+w,b,r);x.closePath()}
 $('shareBtn').onclick=shareDlg;
