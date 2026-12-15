@@ -1,8 +1,8 @@
 set -e
 mkdir -p ~/mair/public/endorse && cd ~/mair
-R=https://raw.githubusercontent.com/stcastro25
-for f in index.html sw.js manifest.webmanifest icon-192.png icon-512.png; do curl -fsSL "$R/equipment-audit/main/$f?$RANDOM" -o public/$f; done
-curl -fsSL "$R/biomed-endorsement/main/index.html?$RANDOM" -o public/endorse/index.html
+G(){ curl -fsSL -H "Accept: application/vnd.github.raw" "https://api.github.com/repos/stcastro25/$1/contents/$2" -o "$3"; }
+for f in index.html sw.js manifest.webmanifest icon-192.png icon-512.png; do G equipment-audit $f public/$f; done
+G biomed-endorsement index.html public/endorse/index.html
 echo '{"hosting":{"public":"public","headers":[{"source":"**","headers":[{"key":"Cache-Control","value":"no-cache"}]}]}}' > firebase.json
-ls -la public public/endorse
+ls -la public/endorse; sha256sum public/endorse/index.html | cut -c1-16
 firebase deploy --only hosting --project mair-equipment-audit --non-interactive
