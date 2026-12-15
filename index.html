@@ -70,6 +70,8 @@ main{max-width:1250px;margin:0 auto;padding:14px}
 .board{display:grid;grid-template-columns:repeat(4,minmax(240px,1fr));gap:10px;overflow-x:auto}
 .colm{background:#e9eef3;border-radius:14px;padding:10px;min-height:200px}.colm h4{margin:2px 4px 10px;display:flex;justify-content:space-between;font-size:13.5px}
 .colm.drop{outline:3px dashed var(--pri)}
+.asug{display:flex;flex-direction:column;gap:4px;margin-top:4px}.asug button{text-align:left;border:1px solid var(--line);background:#f8fafc;border-radius:9px;padding:8px 10px;font-size:13px;cursor:pointer}.asug button b{color:var(--g)}
+.shf{display:grid;grid-template-columns:1fr 1fr;gap:8px}.shf .full{grid-column:1/-1}.shf label{font-size:12.5px;font-weight:700;color:var(--mut)}.shf select,.shf input{width:100%}.ckr{display:flex;gap:10px;flex-wrap:wrap;font-size:13.5px}.ckr label{color:var(--ink);font-weight:600}#shImg{width:100%;border:1px solid var(--line);border-radius:10px;margin-top:8px}#shTxt{width:100%;font-family:inherit;font-size:13px}@media(max-width:560px){.shf{grid-template-columns:1fr}}
 .task .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.task .acts button{border:1px solid var(--line);background:#f8fafc;border-radius:9px;padding:7px 10px;font-size:13px;font-weight:600;cursor:pointer;min-height:36px}
 .task .acts button.go{background:var(--pri);color:#fff;border-color:var(--pri)}.task .last{font-size:12.5px;color:#334155;background:#f1f5f9;border-radius:8px;padding:5px 8px;margin-top:6px}
 .btabs{display:none;gap:6px;overflow-x:auto;margin:0 0 10px}.btabs button{flex:1 0 auto;border:1px solid var(--line);background:#fff;border-radius:20px;padding:9px 12px;font-weight:700;font-size:13px}.btabs button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
@@ -95,6 +97,7 @@ table.t{width:100%;border-collapse:collapse;font-size:13px}table.t th,table.t td
 <nav class="tabs" id="tabs"><button data-t="dash" class="on">Dashboard</button><button data-t="board">Board</button><button data-t="list">All tasks</button><button data-t="ho">Shift handover</button><button data-t="me">Account</button></nav>
 <main>
 <section id="t-dash">
+ <div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button class="b pri" id="shareBtn">📤 Share update (picture / message)</button></div>
  <div class="kpis" id="kpis"></div>
  <div class="cols">
   <div>
@@ -120,6 +123,7 @@ table.t{width:100%;border-collapse:collapse;font-size:13px}table.t th,table.t td
 <section id="t-me" hidden><div class="card"><h3>Account</h3><p id="meInfo"></p><div class="row"><button class="b" id="pwChange" style="flex:0 0 auto">Change my password</button><button class="b" id="signOut" style="flex:0 0 auto">Sign out</button></div>
  </div>
  <div class="card" id="accCard" hidden><h3>People &amp; passwords (admins)</h3><table class="t"><thead><tr><th>Name</th><th>Role</th><th>Password</th><th></th></tr></thead><tbody id="accBody"></tbody></table><div class="row" style="margin-top:8px"><button class="b pri" id="accAdd" style="flex:0 0 auto">Add a person</button></div></div>
+ <div class="card"><h3>Asset list</h3><p class="hint" id="asInfo">No asset list imported yet.</p><p class="hint">Import your asset inventory Excel (LegacyID, AssetName, Model, SerialNo, Department). Only signed-in endorsement users can read it; import again any time to update.</p><label class="b" id="asLbl" style="display:inline-block">⬆ Import asset list (Excel)<input type="file" id="asFile" accept=".xlsx,.xls,.csv" hidden></label></div>
  <div class="card"><h3>Export</h3><button class="b" id="xls">⬇ Download all tasks (Excel)</button></div></section>
 </main>
 <button class="fab" id="fab" title="New task" hidden>+</button>
@@ -134,7 +138,7 @@ const ago=t=>{const s=(Date.now()-new Date(t))/1000;return s<60?'just now':s<360
 function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2600)}
 const ST={todo:'To start',doing:'Ongoing',blocked:'On hold / waiting',done:'Done'},STC={todo:'var(--todo)',doing:'var(--doing)',blocked:'var(--block)',done:'var(--done)'};
 const PRI=['High','Medium','Low'],CAT=['Breakdown / repair','PPM','Installation','Procurement / PRF','Vendor follow-up','Calibration','Inspection','Admin','Other'];
-let ME=null,MEDOC=null,ROSTER=null,TASKS={},HOS={},ONLINE={},PENDING=0,READY=false,TAB='dash';
+let ASSETS={},DEPTS=[],ACH={};let ME=null,MEDOC=null,ROSTER=null,TASKS={},HOS={},ONLINE={},PENDING=0,READY=false,TAB='dash';
 function dialog(t,b,f){$('dT').textContent=t;$('dB').innerHTML=b;$('dF').innerHTML=f||'';if(!$('dlg').open)$('dlg').showModal()}
 function status(){const s=$('save');s.textContent=!READY?'Connecting…':!navigator.onLine?'Offline · will sync':PENDING?'Saving…':'✓ Saved online'}
 addEventListener('online',status);addEventListener('offline',status);
@@ -156,13 +160,14 @@ async function boot(){await new Promise(r=>{if(window.FBX_DONE)r();else addEvent
  if(MEDOC.must){for(;;){const p=await newPw();try{await FBX.setPw(p);await FBX.update('e_users/'+u.uid,{must:false});MEDOC.must=false;$('dlg').close();break}catch(e){toast('Could not save: '+(e.code||e.message))}}}
  ME=MEDOC.name;READY=true;$('who').textContent=ME.split(' ')[0];$('fab').hidden=false;status();
  FBX.onQuery('tasks',ch=>{ch.forEach(c=>c.type==='removed'?delete TASKS[c.id]:TASKS[c.id]=c.data);draw()},e=>toast('Cannot read tasks: '+(e.code||e.message)));
+ FBX.onQuery('e_assets',ch=>{ch.forEach(c=>c.type==='removed'?delete ACH[c.id]:ACH[c.id]=c.data);buildAssets()},()=>{});
  FBX.onQuery('handovers',ch=>{ch.forEach(c=>c.type==='removed'?delete HOS[c.id]:HOS[c.id]=c.data);draw()},()=>{});
  FBX.onQuery('e_presence',ch=>{ch.forEach(c=>c.type==='removed'?delete ONLINE[c.id]:ONLINE[c.id]=c.data);drawOnline()},()=>{});
  const beat=()=>FBX.set('e_presence/'+ME,{name:ME,at:now()},true).catch(()=>{});beat();setInterval(()=>{if(!document.hidden)beat()},120000);setInterval(drawOnline,60000)}
 function drawOnline(){const L=Object.values(ONLINE).filter(p=>Date.now()-new Date(p.at)<5*60000).map(p=>p.name);$('online').textContent=L.length?'👥 '+L.map(n=>n.split(' ')[0]).join(', '):''}
 /* ---------- tasks ---------- */
 const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-function taskCard(t){const o=overdue(t);return`<div class="task" draggable="true" data-id="${t.id}" style="--c:${STC[t.status]}"><div class="t">${esc(t.title)}</div><div class="m"><span class="pill s-${t.status}">${ST[t.status]}</span><span class="pill p-${t.pri}">${t.pri}</span>${t.owner?`<span>👤 ${esc(t.owner.split(' ')[0])}</span>`:''}${t.due?`<span class="${o?'od':''}">📅 ${esc(t.due.slice(8))}/${esc(t.due.slice(5,7))}${o?' overdue':''}</span>`:''}${t.asset?`<span>🔧 ${esc(t.asset)}</span>`:''}${(t.notes||[]).length?`<span>💬 ${t.notes.length}</span>`:''}</div>${lastNote(t)}<div class="acts">${MOVES[t.status].map(([s,l])=>`<button data-mv="${s}" class="${s==='doing'||s==='done'?'go':''}">${l}</button>`).join('')}<button data-upd="1">💬 Update</button></div></div>`}
+function taskCard(t){const o=overdue(t);return`<div class="task" draggable="true" data-id="${t.id}" style="--c:${STC[t.status]}"><div class="t">${esc(t.title)}</div><div class="m"><span class="pill s-${t.status}">${ST[t.status]}</span><span class="pill p-${t.pri}">${t.pri}</span>${t.owner?`<span>👤 ${esc(t.owner.split(' ')[0])}</span>`:''}${t.due?`<span class="${o?'od':''}">📅 ${esc(t.due.slice(8))}/${esc(t.due.slice(5,7))}${o?' overdue':''}</span>`:''}${t.asset?`<span>🔧 ${esc(t.asset)}</span>`:''}${t.dept?`<span>🏥 ${esc(t.dept)}</span>`:''}${(t.notes||[]).length?`<span>💬 ${t.notes.length}</span>`:''}</div>${lastNote(t)}<div class="acts">${MOVES[t.status].map(([s,l])=>`<button data-mv="${s}" class="${s==='doing'||s==='done'?'go':''}">${l}</button>`).join('')}<button data-upd="1">💬 Update</button></div></div>`}
 const MOVES={todo:[['doing','▶ Start']],doing:[['done','✔ Done'],['blocked','⏸ On hold']],blocked:[['doing','▶ Resume']],done:[['doing','↺ Reopen']]};
 function lastNote(t){const n=(t.notes||[]).filter(x=>!/^Status →/.test(x.text)).slice(-1)[0];return n?`<div class="last">💬 ${esc(n.text.length>90?n.text.slice(0,90)+'…':n.text)} <small>– ${esc((n.u||'').split(' ')[0])}, ${ago(n.t)}</small></div>`:''}
 function quickUpd(id){const t=TASKS[id];if(!t)return;let st=t.status;
@@ -177,23 +182,98 @@ function openTask(id){const t=id?TASKS[id]:{title:'',desc:'',status:'todo',pri:'
  dialog(id?'Task':'New task',`<label class="l">What needs to be done *</label><input id="fT" value="${esc(t.title)}" placeholder="e.g. Repair ventilator V12 in ICU">
  <div class="row"><div><label class="l">Status</label><select id="fS">${Object.entries(ST).map(([k,v])=>`<option value="${k}" ${k===t.status?'selected':''}>${v}</option>`).join('')}</select></div><div><label class="l">Priority</label><select id="fP">${opt(PRI,t.pri)}</select></div><div><label class="l">Assigned to</label><select id="fO"><option value="">— nobody yet —</option>${opt(people(),t.owner)}</select></div></div>
  <div class="row"><div><label class="l">Category</label><select id="fC">${opt(CAT,t.cat)}</select></div><div><label class="l">Due date</label><input type="date" id="fD" value="${esc(t.due)}"></div></div>
- <div class="row"><div><label class="l">Asset no. / equipment</label><input id="fA" value="${esc(t.asset)}"></div><div><label class="l">Location</label><input id="fL" value="${esc(t.loc)}"></div></div>
+ <label class="l">Asset no. (type to search the asset list)</label><input id="fA" value="${esc(t.asset)}" autocomplete="off" placeholder="e.g. ICU-BIO-VEN13 or ventilator"><div id="fAs" class="asug"></div><div id="fAi" class="hint">${assetLine(t.asset)}</div>
+ <div class="row"><div><label class="l">Department</label><input id="fDep" list="depL" value="${esc(t.dept||'')}" placeholder="pick or type"><datalist id="depL">${DEPTS.map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div><div><label class="l">Room / location</label><input id="fL" value="${esc(t.loc)}"></div></div>
  <label class="l">Details</label><textarea id="fX" rows="3">${esc(t.desc)}</textarea>
  ${id?`<label class="l">Updates & notes</label><div>${(t.notes||[]).slice().reverse().map(n=>`<div class="note">${esc(n.text)}<br><small>${esc(n.u)} · ${fmt(n.t)}</small></div>`).join('')||'<p class="hint">No updates yet.</p>'}</div><div class="row"><input id="fN" placeholder="Add an update (e.g. part ordered, PO 4521)"><button class="b sm" id="fNb" style="flex:0 0 auto">Add</button></div><p class="hint">Created by ${esc(t.by)} ${fmt(t.created)} · last change by ${esc(t.upBy||t.by)} ${ago(t.updated||t.created)}</p>`:''}`,
  `${id&&MEDOC.role==='admin'?'<button class="b" id="fDel" style="margin-right:auto;color:var(--bad)">Delete</button>':''}<button class="b" onclick="document.getElementById('dlg').close()">Cancel</button><button class="b pri" id="fSave">${id?'Save':'Add task'}</button>`);
  $('dlg').oncancel=null;
  $('fSave').onclick=async()=>{const title=$('fT').value.trim();if(!title){$('fT').focus();return}
-  const d={title,status:$('fS').value,pri:$('fP').value,owner:$('fO').value,cat:$('fC').value,due:$('fD').value,asset:$('fA').value.trim(),loc:$('fL').value.trim(),desc:$('fX').value.trim(),updated:now(),upBy:ME};
+  const d={title,status:$('fS').value,pri:$('fP').value,owner:$('fO').value,cat:$('fC').value,due:$('fD').value,asset:$('fA').value.trim(),dept:$('fDep').value.trim(),loc:$('fL').value.trim(),desc:$('fX').value.trim(),updated:now(),upBy:ME};
   const nid=id||rid();if(!id){d.created=now();d.by=ME;d.notes=[]}
   const nt=$('fN')&&$('fN').value.trim();const notes=(id?TASKS[id].notes||[]:[]).slice();
   if(id&&TASKS[id].status!==d.status)notes.push({t:now(),u:ME,text:'Status → '+ST[d.status]});if(nt)notes.push({t:now(),u:ME,text:nt});d.notes=notes;
   $('dlg').close();await track(FBX.set('tasks/'+nid,d,true));toast(id?'Saved':'Task added')};
+ assetPicker();
  if($('fNb'))$('fNb').onclick=async()=>{const v=$('fN').value.trim();if(!v)return;const n=(TASKS[id].notes||[]).concat({t:now(),u:ME,text:v});await track(FBX.set('tasks/'+id,{notes:n,updated:now(),upBy:ME},true));openTask(id)};
  if($('fDel'))$('fDel').onclick=async()=>{if(!confirm('Delete this task for everyone?'))return;$('dlg').close();await track(FBX.del('tasks/'+id));toast('Deleted')};
  setTimeout(()=>$('fT').focus(),50)}
 async function setStatus(id,s){const t=TASKS[id];if(!t||t.status===s)return;const n=(t.notes||[]).concat({t:now(),u:ME,text:'Status → '+ST[s]});await track(FBX.set('tasks/'+id,{status:s,notes:n,updated:now(),upBy:ME,...(s==='done'?{doneAt:now()}:{})},true))}
 document.addEventListener('click',e=>{const k=e.target.closest('.task [data-mv],.task [data-upd]');if(k){e.stopPropagation();const id=k.closest('.task').dataset.id;if(k.dataset.upd)quickUpd(id);else{setStatus(id,k.dataset.mv);toast('Moved to '+ST[k.dataset.mv])}return}const c=e.target.closest('.task,tr[data-id]');if(c&&c.dataset.id)openTask(c.dataset.id)});
+
+/* ---------- asset list (from Excel, stored in the protected database) ---------- */
+function buildAssets(){ASSETS={};const d=new Set();for(const c of Object.values(ACH))for(const r of (c.rows||[])){ASSETS[String(r[0]).toUpperCase()]=r;if(r[4])d.add(r[4])}DEPTS=[...d].sort();if($('asInfo'))$('asInfo').textContent=Object.keys(ASSETS).length?Object.keys(ASSETS).length+' assets, '+DEPTS.length+' departments loaded':'No asset list imported yet.'}
+const asset=id=>id?ASSETS[String(id).trim().toUpperCase()]:null;
+function assetLine(id){const a=asset(id);return a?esc([a[1],a[2],a[3]?'S/N '+a[3]:'',a[4]].filter(Boolean).join(' · ')):''}
+function assetPicker(){const inp=$('fA');if(!inp)return;const box=$('fAs');
+ const pick=a=>{inp.value=a[0];box.innerHTML='';$('fAi').innerHTML=assetLine(a[0]);if(a[4])$('fDep').value=a[4];if(!$('fT').value.trim())$('fT').value=(a[1]||'')+' – ';};
+ inp.oninput=()=>{const q=inp.value.trim().toUpperCase();box.innerHTML='';$('fAi').innerHTML=assetLine(q);if(q.length<2)return;
+  const ex=asset(q);if(ex){pick(ex);return}
+  const words=q.split(/\s+/);const hits=[];for(const a of Object.values(ASSETS)){const h=(a[0]+' '+a[1]+' '+a[2]+' '+a[3]+' '+a[4]).toUpperCase();if(words.every(w=>h.includes(w))){hits.push(a);if(hits.length>=8)break}}
+  box.innerHTML=hits.map((a,i)=>`<button type="button" data-i="${i}"><b>${esc(a[0])}</b> · ${esc(a[1]||'')} ${esc(a[2]||'')}<br><small>${esc(a[4]||'')}${a[3]?' · S/N '+esc(a[3]):''}</small></button>`).join('');
+  box.onclick=e=>{const b=e.target.closest('button');if(b)pick(hits[+b.dataset.i])}}}
+function loadXLSX(){if(window.XLSX)return Promise.resolve();return new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.onload=()=>window.XLSX?res():rej(new Error('Excel library missing'));sc.onerror=()=>rej(new Error('needs internet to load the Excel tool'));document.head.appendChild(sc)})}
+async function importAssets(file){try{toast('Reading '+file.name+'…');await loadXLSX();const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});
+ let best=null;for(const n of wb.SheetNames){const r=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:''});if(!best||r.length>best.length)best=r}
+ const hi=best.findIndex(r=>r.some(c=>/legacyid|asset ?no|assetname/i.test(String(c))));if(hi<0)throw new Error('could not find the header row (LegacyID / AssetName / Department)');
+ const H=best[hi].map(c=>String(c).replace(/\s/g,'').toLowerCase()),col=(...n)=>{for(const x of n){const i=H.indexOf(x);if(i>=0)return i}return -1};
+ const ci=col('legacyid','assetno','assetnumber','asset'),cn=col('assetname','name','description'),cm=col('model'),cs=col('serialno','serial','serialnumber'),cd=col('department','dept','location');
+ if(ci<0||cd<0)throw new Error('need the LegacyID and Department columns');
+ const seen=new Set(),rows=[];for(const r of best.slice(hi+1)){const id=String(r[ci]||'').trim();if(!id||seen.has(id.toUpperCase()))continue;seen.add(id.toUpperCase());rows.push([id,String(cn>=0?r[cn]:'').trim(),String(cm>=0?r[cm]:'').trim(),String(cs>=0?r[cs]:'').trim(),String(r[cd]||'').trim()])}
+ if(!rows.length)throw new Error('no assets found');const N=900,old=Object.keys(ACH);let k=0;
+ for(let i=0;i<rows.length;i+=N,k++)await FBX.set('e_assets/c'+k,{rows:rows.slice(i,i+N),at:now(),by:ME});
+ for(const o of old)if(+o.slice(1)>=k)await FBX.del('e_assets/'+o);
+ toast(rows.length+' assets imported');}catch(e){toast('Import failed: '+(e.code||e.message))}}
 $('fab').onclick=()=>openTask(null);
+/* ---------- Share update (picture / message) ---------- */
+function shareDlg(){const L=list(),U=a=>[...new Set(a.filter(Boolean))].sort();
+ const o=(a,l)=>`<option value="">${l}</option>`+a.map(x=>`<option>${esc(x)}</option>`).join('');
+ dialog('Share an update',`<div class="shf">
+ <div><label>Department</label><select id="sDep">${o(U(L.map(t=>t.dept)),'All departments')}</select></div><div><label>Room / location contains</label><input id="sLoc" placeholder="optional, e.g. Bed 4"></div>
+ <div><label>Category</label><select id="sCat">${o(U(L.map(t=>t.cat)),'All categories')}</select></div>
+ <div><label>Assigned to</label><select id="sOwn">${o(U(L.map(t=>t.owner)),'Everyone')}</select></div>
+ <div><label>Priority</label><select id="sPri">${o(PRI,'Any priority')}</select></div>
+ <div><label>Changed in</label><select id="sDays"><option value="">Any time</option><option value="1">Last 24 hours</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option></select></div>
+ <div class="full"><label>Asset / word search</label><input id="sQ" placeholder="optional, e.g. ventilator or asset no."></div>
+ <div class="full"><label>Show</label><div class="ckr">${Object.entries(ST).map(([k,v])=>`<label><input type="checkbox" class="sSt" value="${k}" checked> ${v}</label>`).join('')}<label><input type="checkbox" id="sNotes" checked> Latest update note</label></div></div>
+ <div class="full"><label>Title on the picture</label><input id="sTitle" placeholder="Biomedical update"></div></div>
+ <p class="hint" id="sCount"></p><canvas id="shCv" hidden></canvas><img id="shImg" alt="preview"><label class="l">Message</label><textarea id="shTxt" rows="8"></textarea>`,
+ `<button class="b" id="sCopy">📋 Copy message</button><button class="b" id="sWa">WhatsApp</button><button class="b" id="sDl">⬇ Picture</button><button class="b pri" id="sShare">📤 Share</button>`);
+ const ids=['sDep','sLoc','sCat','sOwn','sPri','sDays','sQ','sNotes','sTitle'];ids.forEach(i=>$(i).addEventListener('input',shareGen));document.querySelectorAll('.sSt').forEach(c=>c.onchange=shareGen);
+ $('sCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('shTxt').value);toast('Message copied')}catch(e){$('shTxt').select();document.execCommand('copy');toast('Message copied')}};
+ $('sWa').onclick=()=>window.open('https://wa.me/?text='+encodeURIComponent($('shTxt').value),'_blank');
+ $('sDl').onclick=()=>{const a=document.createElement('a');a.href=$('shCv').toDataURL('image/png');a.download=shName()+'.png';a.click()};
+ $('sShare').onclick=()=>$('shCv').toBlob(async b=>{const f=new File([b],shName()+'.png',{type:'image/png'});try{if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f],text:$('shTxt').value});else{$('sDl').click();toast('Picture downloaded — attach it with the copied message')}}catch(e){}});
+ shareGen()}
+const shName=()=>'Biomed_update_'+($('sDep').value||$('sLoc').value||'all').replace(/\W+/g,'_')+'_'+new Date().toISOString().slice(0,10);
+function shareSel(){const dp=$('sDep').value,loc=$('sLoc').value.trim().toLowerCase(),c=$('sCat').value,ow=$('sOwn').value,p=$('sPri').value,d=+$('sDays').value,q=$('sQ').value.trim().toLowerCase(),st=[...document.querySelectorAll('.sSt:checked')].map(x=>x.value),since=d?Date.now()-d*864e5:0;
+ return list().filter(t=>st.includes(t.status)&&(!dp||t.dept===dp)&&(!loc||(t.loc||'').toLowerCase().includes(loc))&&(!c||t.cat===c)&&(!ow||t.owner===ow)&&(!p||t.pri===p)&&(!q||[t.title,t.asset,t.desc].join(' ').toLowerCase().includes(q))&&(!since||t.status!=='done'||new Date(t.updated||t.created).getTime()>=since)&&(!since||t.status==='doing'||t.status==='blocked'||t.status==='todo'||new Date(t.updated||t.created).getTime()>=since))}
+function lastTxt(t){const n=(t.notes||[]).filter(x=>!/^Status →/.test(x.text)).slice(-1)[0];return n?n.text:''}
+function shareGen(){const T=shareSel(),dep=[$('sDep').value,$('sLoc').value.trim()].filter(Boolean).join(' – '),title=$('sTitle').value.trim()||'Biomedical update',wn=$('sNotes').checked,today=new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'});
+ const order=['doing','blocked','todo','done'];T.sort((a,b)=>order.indexOf(a.status)-order.indexOf(b.status)||(b.updated||'').localeCompare(a.updated||''));
+ $('sCount').textContent=T.length+' task'+(T.length==1?'':'s')+' match these filters';
+ // message
+ let m=`*${title}${dep?' – '+dep:''}*\n${today}\n`;for(const k of order){const g=T.filter(t=>t.status===k);if(!g.length)continue;m+=`\n*${ST[k]} (${g.length})*\n`;for(const t of g){m+=`• ${t.title}${t.asset?' ['+t.asset+']':''}${!dep&&(t.dept||t.loc)?' – '+[t.dept,t.loc].filter(Boolean).join(', '):''}${t.due&&k!=='done'?' (due '+t.due.slice(8)+'/'+t.due.slice(5,7)+')':''}\n`;const n=wn&&lastTxt(t);if(n)m+=`   ↳ ${n}\n`}}
+ if(!T.length)m+='\nNo tasks to report for this selection.\n';m+='\n– Biomedical Engineering, MAIR';$('shTxt').value=m;
+ // picture
+ const cv=$('shCv'),W=1080,P=48,x=cv.getContext('2d');const col={todo:'#64748b',doing:'#0095d4',blocked:'#d97706',done:'#16a34a'};
+ const wrap=(s,w,f)=>{x.font=f;const o=[];let l='';for(const wd of String(s).split(' ')){const tt=l?l+' '+wd:wd;if(x.measureText(tt).width>w&&l){o.push(l);l=wd}else l=tt}if(l)o.push(l);return o};
+ const rows=T.map(t=>{const a=wrap(t.title+(t.asset?'  ·  '+t.asset:''),W-2*P-200,'bold 28px system-ui,Segoe UI,Arial');const meta=[!dep?[t.dept,t.loc].filter(Boolean).join(', '):'',t.owner?'👤 '+t.owner:'',t.due&&t.status!=='done'?'Due '+t.due.slice(8)+'/'+t.due.slice(5,7):''].filter(Boolean).join('   ');const n=wn&&lastTxt(t)?wrap('💬 '+lastTxt(t),W-2*P-60,'24px system-ui,Segoe UI,Arial').slice(0,3):[];return{t,a,meta,n,h:28+a.length*36+(meta?32:0)+n.length*32+24}});
+ const H=Math.max(560,300+rows.reduce((s,r)=>s+r.h+14,0)+(T.length?0:80)+80);cv.width=W;cv.height=H;
+ x.fillStyle='#f2f5f8';x.fillRect(0,0,W,H);x.fillStyle='#00463c';x.fillRect(0,0,W,150);x.fillStyle='#fff';x.font='bold 44px system-ui,Segoe UI,Arial';x.fillText(title,P,72);x.font='28px system-ui,Segoe UI,Arial';x.fillStyle='#cfe7e2';x.fillText((dep?dep+'  ·  ':'')+today,P,120);
+ const ks=order.map(k=>[k,T.filter(t=>t.status===k).length]),kw=(W-2*P-3*16)/4;ks.forEach(([k,n],i)=>{const X=P+i*(kw+16),Y=176;x.fillStyle='#fff';rr(x,X,Y,kw,100,16);x.fill();x.fillStyle=col[k];x.fillRect(X,Y+14,6,72);x.font='bold 44px system-ui,Arial';x.fillText(n,X+24,Y+56);x.fillStyle='#6b7686';x.font='22px system-ui,Arial';x.fillText(ST[k],X+24,Y+86)});
+ let y=310;if(!T.length){x.fillStyle='#6b7686';x.font='28px system-ui,Arial';x.fillText('No tasks to report for this selection.',P,y+30)}
+ for(const r of rows){x.fillStyle='#fff';rr(x,P,y,W-2*P,r.h,16);x.fill();x.fillStyle=col[r.t.status];rr(x,P,y,8,r.h,4);x.fill();
+  const lab=ST[r.t.status];x.font='bold 20px system-ui,Arial';const lw=x.measureText(lab).width+28;x.fillStyle=col[r.t.status]+'22';rr(x,W-P-lw-20,y+20,lw,36,18);x.fill();x.fillStyle=col[r.t.status];x.fillText(lab,W-P-lw-6,y+45);
+  let yy=y+50;x.fillStyle='#17212b';x.font='bold 28px system-ui,Segoe UI,Arial';for(const l of r.a){x.fillText(l,P+30,yy);yy+=36}
+  if(r.meta){x.fillStyle='#6b7686';x.font='22px system-ui,Arial';x.fillText(r.meta,P+30,yy-4);yy+=32}
+  x.fillStyle='#334155';x.font='24px system-ui,Segoe UI,Arial';for(const l of r.n){x.fillText(l,P+30,yy);yy+=32}y+=r.h+14}
+ x.fillStyle='#6b7686';x.font='20px system-ui,Arial';x.fillText('Biomedical Engineering · Mediclinic Airport Road · generated '+fmt(new Date().toISOString()),P,H-32);
+ $('shImg').src=cv.toDataURL('image/png')}
+function rr(x,a,b,w,h,r){x.beginPath();x.moveTo(a+r,b);x.arcTo(a+w,b,a+w,b+h,r);x.arcTo(a+w,b+h,a,b+h,r);x.arcTo(a,b+h,a,b,r);x.arcTo(a,b,a+w,b,r);x.closePath()}
+$('shareBtn').onclick=shareDlg;
+$('asFile').onchange=e=>{const f=e.target.files[0];if(f)importAssets(f);e.target.value=''};
+
 /* ---------- drawing ---------- */
 function draw(){if(!READY)return;const L=list();
  if(TAB==='dash')drawDash(L);if(TAB==='board')drawBoard(L);if(TAB==='list')drawList(L);if(TAB==='ho')drawHo(L);if(TAB==='me'){$('meInfo').textContent='Signed in as '+ME+(MEDOC.role==='admin'?' (admin)':'');drawAcc()}}
@@ -214,7 +294,7 @@ $('kpis').onclick=e=>{const k=e.target.closest('.kpi');if(!k)return;show('list')
 $('feed').onclick=e=>{const a=e.target.closest('[data-open]');if(a)openTask(a.dataset.open)};
 function fillSel(id,first,arr,val){const el=$(id);const v=el.value;el.innerHTML=`<option value="">${first}</option>`+arr.map(x=>Array.isArray(x)?`<option value="${esc(x[0])}">${esc(x[1])}</option>`:`<option>${esc(x)}</option>`).join('');el.value=val??v}
 function drawBoard(L){fillSel('bOwner','Everyone',people());fillSel('bCat','All categories',CAT);const o=$('bOwner').value,c=$('bCat').value,q=$('bQ').value.toLowerCase();
- const F=L.filter(t=>(!o||t.owner===o)&&(!c||t.cat===c)&&(!q||[t.title,t.asset,t.loc,t.desc].join(' ').toLowerCase().includes(q)));
+ const F=L.filter(t=>(!o||t.owner===o)&&(!c||t.cat===c)&&(!q||[t.title,t.asset,t.dept,t.loc,t.desc].join(' ').toLowerCase().includes(q)));
  $('btabs').innerHTML=Object.entries(ST).map(([k,v])=>`<button data-bt="${k}" class="${k===BT?'on':''}">${v} ${F.filter(t=>t.status===k).length}</button>`).join('');
  $('board').innerHTML=Object.entries(ST).map(([k,v])=>{const T=F.filter(t=>t.status===k).sort((a,b)=>(b.updated||'').localeCompare(a.updated||''));return`<div class="colm ${k===BT?'show':''}" data-col="${k}"><h4><span style="color:${STC[k]}">● ${v}</span><span class="pill">${T.length}</span></h4>${T.slice(0,k==='done'?30:200).map(taskCard).join('')}</div>`}).join('')}
 let BT='doing';$('btabs').onclick=e=>{const b=e.target.closest('[data-bt]');if(b){BT=b.dataset.bt;drawBoard(list())}};
@@ -225,7 +305,7 @@ $('board').addEventListener('dragleave',e=>{const c=e.target.closest('.colm');if
 $('board').addEventListener('drop',e=>{const c=e.target.closest('.colm');if(c&&DRAG){e.preventDefault();c.classList.remove('drop');setStatus(DRAG,c.dataset.col);DRAG=null}});
 function drawList(L){fillSel('lSt','All statuses',[...Object.entries(ST),['od','Overdue']]);fillSel('lOwner','Everyone',people());fillSel('lPri','Any priority',PRI);
  const q=$('lQ').value.toLowerCase(),s=$('lSt').value,o=$('lOwner').value,p=$('lPri').value;
- const F=L.filter(t=>(!s||(s==='od'?overdue(t):t.status===s))&&(!o||t.owner===o)&&(!p||t.pri===p)&&(!q||[t.title,t.asset,t.loc,t.desc,t.cat].join(' ').toLowerCase().includes(q))).sort((a,b)=>(b.updated||'').localeCompare(a.updated||''));
+ const F=L.filter(t=>(!s||(s==='od'?overdue(t):t.status===s))&&(!o||t.owner===o)&&(!p||t.pri===p)&&(!q||[t.title,t.asset,t.dept,t.loc,t.desc,t.cat].join(' ').toLowerCase().includes(q))).sort((a,b)=>(b.updated||'').localeCompare(a.updated||''));
  $('lBody').innerHTML=F.map(t=>`<tr data-id="${t.id}"><td><b>${esc(t.title)}</b><br><span class="hint">${esc(t.cat)}</span></td><td><span class="pill s-${t.status}">${ST[t.status]}</span></td><td><span class="pill p-${t.pri}">${t.pri}</span></td><td>${esc(t.owner||'—')}</td><td class="${overdue(t)?'od':''}">${esc(t.due||'')}</td><td>${esc([t.asset,t.loc].filter(Boolean).join(' · '))}</td><td class="hint">${ago(t.updated||t.created)} · ${esc((t.upBy||t.by||'').split(' ')[0])}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">No tasks match.</td></tr>'}
 ['lQ','lSt','lOwner','lPri'].forEach(i=>$(i).addEventListener('input',()=>drawList(list())));
 function drawHo(L){const H=Object.entries(HOS).map(([id,h])=>Object.assign({id},h)).sort((a,b)=>b.at.localeCompare(a.at)).slice(0,40);
@@ -257,7 +337,7 @@ $('accBody').onclick=async e=>{const rp=e.target.closest('[data-rp]'),rm=e.targe
 $('signOut').onclick=async()=>{await FBX.signOut();location.reload()};
 $('pwChange').onclick=()=>{dialog('Change my password','<label class="l">Current password</label><input type="password" id="p0"><label class="l">New password (6+ characters)</label><input type="password" id="p1">','<button class="b pri" id="pGo">Change</button>');
  $('pGo').onclick=async()=>{if($('p1').value.length<6)return toast('At least 6 characters');try{await FBX.changePw($('p0').value,$('p1').value);$('dlg').close();toast('Password changed')}catch(e){toast('Not changed: '+(e.code||e.message))}}};
-$('xls').onclick=()=>{const rows=[['Task','Status','Priority','Owner','Category','Due','Asset','Location','Details','Created by','Created','Last update','Updates']].concat(list().map(t=>[t.title,ST[t.status],t.pri,t.owner,t.cat,t.due,t.asset,t.loc,t.desc,t.by,fmt(t.created),fmt(t.updated),(t.notes||[]).map(n=>fmt(n.t)+' '+n.u+': '+n.text).join('\n')]));
+$('xls').onclick=()=>{const rows=[['Task','Status','Priority','Owner','Category','Due','Asset','Department','Location','Details','Created by','Created','Last update','Updates']].concat(list().map(t=>[t.title,ST[t.status],t.pri,t.owner,t.cat,t.due,t.asset,t.dept,t.loc,t.desc,t.by,fmt(t.created),fmt(t.updated),(t.notes||[]).map(n=>fmt(n.t)+' '+n.u+': '+n.text).join('\n')]));
  const csv=rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a.download='Biomed_endorsement_'+today()+'.csv';a.click()};
 /* ---------- tabs ---------- */
 function show(t){TAB=t;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!=='t-'+t);draw()}
