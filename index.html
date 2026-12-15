@@ -15,7 +15,7 @@ async function boot() {
   const auth = au.getAuth(app);
   try { await au.setPersistence(auth, au.browserLocalPersistence); } catch (e) {}
   let db;
-  try { db = fs.initializeFirestore(app, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) }); }
+  try { db = fs.initializeFirestore(app, { experimentalForceLongPolling: true, localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) }); }
   catch (e) { db = fs.getFirestore(app); }
   const ref = p => fs.doc(db, ...p.split('/'));
   const authReady = new Promise(res => { const u = au.onAuthStateChanged(auth, x => { u(); res(x); }); });
@@ -73,7 +73,7 @@ main{max-width:1250px;margin:0 auto;padding:14px}
 .board{display:grid;grid-template-columns:repeat(4,minmax(240px,1fr));gap:10px;overflow-x:auto}
 .colm{background:#e9eef3;border-radius:14px;padding:10px;min-height:200px}.colm h4{margin:2px 4px 10px;display:flex;justify-content:space-between;font-size:13.5px}
 .colm.drop{outline:3px dashed var(--pri)}
-.sdd{max-height:220px;overflow:auto}.sdd:empty{display:none}.sdd{border:1px solid var(--line);border-radius:10px;padding:4px;background:#fff}
+.sdd{max-height:240px;overflow:auto;position:absolute;left:0;right:0;top:100%;z-index:30;box-shadow:0 8px 24px #0003}.sw{position:relative}.kpi{cursor:pointer}.dl{max-height:460px;overflow:auto;padding-right:4px;overscroll-behavior:contain}.sdd:empty{display:none}.sdd{border:1px solid var(--line);border-radius:10px;padding:4px;background:#fff}
 .asug{display:flex;flex-direction:column;gap:4px;margin-top:4px}.asug button{text-align:left;border:1px solid var(--line);background:#f8fafc;border-radius:9px;padding:8px 10px;font-size:13px;cursor:pointer}.asug button b{color:var(--g)}
 .shf{display:grid;grid-template-columns:1fr 1fr;gap:8px}.shf .full{grid-column:1/-1}.shf label{font-size:12.5px;font-weight:700;color:var(--mut)}.shf select,.shf input{width:100%}.ckr{display:flex;gap:10px;flex-wrap:wrap;font-size:13.5px}.ckr label{color:var(--ink);font-weight:600}#shImg{width:100%;border:1px solid var(--line);border-radius:10px;margin-top:8px}#shTxt{width:100%;font-family:inherit;font-size:13px}@media(max-width:560px){.shf{grid-template-columns:1fr}}
 .task .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.task .acts button{border:1px solid var(--line);background:#f8fafc;border-radius:9px;padding:7px 10px;font-size:13px;font-weight:600;cursor:pointer;min-height:36px}
@@ -163,7 +163,7 @@ async function boot(){await new Promise(r=>{if(window.FBX_DONE)r();else addEvent
  ROSTER=await FBX.get('public/e_roster');
  let u=await FBX.authReady(),msg='';
  if(!ROSTER||!(ROSTER.users||[]).length){if(u){await FBX.signOut();u=null}await bootstrap();u=FBX.user()}
- for(;;){if(!u){await signIn(msg);u=FBX.user()}MEDOC=await FBX.get('e_users/'+u.uid).catch(()=>null);if(MEDOC&&MEDOC.active)break;await FBX.signOut();u=null;msg='This account is not active. Ask an admin for a new one-time password.'}
+ for(;;){if(!u){await signIn(msg);u=FBX.user()}let rdErr=null;MEDOC=await FBX.get('e_users/'+u.uid).catch(e=>{rdErr=e;return null});if(MEDOC&&MEDOC.active)break;if(rdErr){await FBX.signOut();u=null;msg='Signed in, but the database could not be reached from this network ('+(rdErr.code||rdErr.message||'error')+'). Try again, or try on mobile data.';continue}await FBX.signOut();u=null;msg='This account is not active. Ask an admin for a new one-time password.'}
  if(MEDOC.must){for(;;){const p=await newPw();try{await FBX.setPw(p);await FBX.update('e_users/'+u.uid,{must:false});MEDOC.must=false;$('dlg').close();break}catch(e){toast('Could not save: '+(e.code||e.message))}}}
  ME=MEDOC.name;READY=true;$('who').textContent=ME.split(' ')[0];$('fab').hidden=false;status();
  FBX.onQuery('tasks',ch=>{ch.forEach(c=>c.type==='removed'?delete TASKS[c.id]:TASKS[c.id]=c.data);draw()},e=>toast('Cannot read tasks: '+(e.code||e.message)));
@@ -186,11 +186,11 @@ function quickUpd(id){const t=TASKS[id];if(!t)return;let st=t.status;
  setTimeout(()=>$('qN').focus(),50)}
 function openTask(id){const t=id?TASKS[id]:{title:'',desc:'',status:'todo',pri:'Medium',owner:ME,due:'',asset:'',loc:'',cat:'Breakdown / repair',notes:[]};
  const opt=(a,v)=>a.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('');
- dialog(id?'Task':'New task',`<label class="l">What needs to be done *</label><input id="fT" value="${esc(t.title)}" placeholder="e.g. Repair ventilator V12 in ICU" autocomplete="off"><div id="fTS" class="asug sdd"></div>
+ dialog(id?'Task':'New task',`<label class="l">What needs to be done *</label><div class="sw"><input id="fT" value="${esc(t.title)}" placeholder="e.g. Repair ventilator V12 in ICU" autocomplete="off"><div id="fTS" class="asug sdd"></div></div>
  <div class="row"><div><label class="l">Status</label><select id="fS">${Object.entries(ST).map(([k,v])=>`<option value="${k}" ${k===t.status?'selected':''}>${v}</option>`).join('')}</select></div><div><label class="l">Priority</label><select id="fP">${opt(PRI,t.pri)}</select></div><div><label class="l">Assigned to</label><select id="fO"><option value="">— nobody yet —</option>${opt(people(),t.owner)}</select></div></div>
  <div class="row"><div><label class="l">Category</label><select id="fC">${opt(CAT,t.cat)}</select></div><div><label class="l">Due date</label><input type="date" id="fD" value="${esc(t.due)}"></div></div>
  <label class="l">Asset no. (type to search the asset list)</label><input id="fA" value="${esc(t.asset)}" autocomplete="off" placeholder="e.g. ICU-BIO-VEN13 or ventilator"><div id="fAs" class="asug"></div><div id="fAi" class="hint">${assetLine(t.asset)}</div>
- <div class="row"><div><label class="l">Department</label><input id="fDep" value="${esc(t.dept||'')}" placeholder="tap to pick or type" autocomplete="off"><div id="fDepS" class="asug sdd"></div></div><div><label class="l">Room / location</label><input id="fL" value="${esc(t.loc)}"></div></div>
+ <div class="row"><div><label class="l">Department</label><div class="sw"><input id="fDep" value="${esc(t.dept||'')}" placeholder="tap to pick or type" autocomplete="off"><div id="fDepS" class="asug sdd"></div></div></div><div><label class="l">Room / location</label><input id="fL" value="${esc(t.loc)}"></div></div>
  <label class="l">Details</label><textarea id="fX" rows="3">${esc(t.desc)}</textarea>
  ${id?`<label class="l">Updates & notes</label><div>${(t.notes||[]).slice().reverse().map(n=>`<div class="note">${esc(n.text)}<br><small>${esc(n.u)} · ${fmt(n.t)}</small></div>`).join('')||'<p class="hint">No updates yet.</p>'}</div><div class="row"><input id="fN" placeholder="Add an update (e.g. part ordered, PO 4521)"><button class="b sm" id="fNb" style="flex:0 0 auto">Add</button></div><p class="hint">Created by ${esc(t.by)} ${fmt(t.created)} · last change by ${esc(t.upBy||t.by)} ${ago(t.updated||t.created)}</p>`:''}`,
  `${id&&MEDOC.role==='admin'?'<button class="b" id="fDel" style="margin-right:auto;color:var(--bad)">Delete</button>':''}<button class="b" onclick="document.getElementById('dlg').close()">Cancel</button><button class="b pri" id="fSave">${id?'Save':'Add task'}</button>`);
@@ -296,8 +296,8 @@ function drawDash(L){const wk=Date.now()-7*864e5;const c=s=>L.filter(t=>t.status
  const K=[['To start',c('todo'),'var(--todo)','todo'],['Ongoing',c('doing'),'var(--doing)','doing'],['On hold / waiting',c('blocked'),'var(--block)','blocked'],['Overdue',L.filter(overdue).length,'var(--bad)','od'],['Done this week',L.filter(t=>t.status==='done'&&new Date(t.doneAt||t.updated)>wk).length,'var(--done)','done']];
  $('kpis').innerHTML=K.map(k=>`<div class="kpi" style="--c:${k[2]}" data-k="${k[3]}"><b>${k[1]}</b><span>${k[0]}</span></div>`).join('');
  const pr={High:0,Medium:1,Low:2};const att=L.filter(t=>t.status!=='done'&&(overdue(t)||t.status==='blocked'||(t.pri==='High'&&t.status==='todo')||!t.owner)).sort((a,b)=>overdue(b)-overdue(a)||pr[a.pri]-pr[b.pri]);
- $('attn').innerHTML=att.slice(0,8).map(taskCard).join('')||'<div class="empty">Nothing urgent 🎉</div>';
- $('ongoing').innerHTML=L.filter(t=>t.status==='doing').sort((a,b)=>pr[a.pri]-pr[b.pri]).map(taskCard).join('')||'<div class="empty">Nothing in progress.</div>';
+ $('attn').innerHTML=(att.length?`<div class="dl">${att.map(taskCard).join('')}</div>`+(att.length>4?`<p class="hint">${att.length} items — scroll the box to see them all.</p>`:''):'<div class="empty">Nothing urgent 🎉</div>');
+ const og=L.filter(t=>t.status==='doing').sort((a,b)=>pr[a.pri]-pr[b.pri]||(b.updated||'').localeCompare(a.updated||''));$('ongoing').innerHTML=og.length?`<div class="dl">${og.map(taskCard).join('')}</div>`+(og.length>4?`<button class="b sm" data-go="doing" style="margin-top:8px">Open all ${og.length} ongoing on the Board →</button>`:''):'<div class="empty">Nothing in progress.</div>';
  const P=[...new Set(people().concat(L.map(t=>t.owner).filter(Boolean)))];
  $('load').innerHTML=P.map(p=>{const m=L.filter(t=>t.owner===p);const n=s=>m.filter(t=>t.status===s).length;const tot=m.length;if(!tot)return'';
   return`<div style="margin-bottom:10px"><div class="row" style="justify-content:space-between"><b style="flex:0 0 auto">${esc(p)}</b><span class="hint" style="flex:0 0 auto">${n('todo')} to start · ${n('doing')} ongoing · ${n('blocked')} on hold · ${n('done')} done</span></div><div class="bar">${['todo','doing','blocked','done'].map(s=>`<i style="width:${100*n(s)/tot}%;background:${STC[s]}"></i>`).join('')}</div></div>`}).join('')||'<div class="empty">No tasks yet.</div>';
@@ -312,7 +312,9 @@ function drawBoard(L){fillSel('bOwner','Everyone',people());fillSel('bCat','All 
  const F=L.filter(t=>(!o||t.owner===o)&&(!c||t.cat===c)&&(!q||[t.title,t.asset,t.dept,t.loc,t.desc].join(' ').toLowerCase().includes(q)));
  $('btabs').innerHTML=Object.entries(ST).map(([k,v])=>`<button data-bt="${k}" class="${k===BT?'on':''}">${v} ${F.filter(t=>t.status===k).length}</button>`).join('');
  $('board').innerHTML=Object.entries(ST).map(([k,v])=>{const T=F.filter(t=>t.status===k).sort((a,b)=>(b.updated||'').localeCompare(a.updated||''));return`<div class="colm ${k===BT?'show':''}" data-col="${k}"><h4><span style="color:${STC[k]}">● ${v}</span><span class="pill">${T.length}</span></h4>${T.slice(0,k==='done'?30:200).map(taskCard).join('')}</div>`}).join('')}
-let BT='doing';$('btabs').onclick=e=>{const b=e.target.closest('[data-bt]');if(b){BT=b.dataset.bt;drawBoard(list())}};
+let BT='doing';document.addEventListener('click',e=>{const k=e.target.closest('.kpi[data-k]');if(!k)return;const v=k.dataset.k;if(v==='od'){$('lSt').value='od';const b=document.querySelector('#tabs button[data-t=list]');b&&b.click();setTimeout(()=>{$('lSt').value='od';drawList(list())},50)}else{BT=v;const b=document.querySelector('#tabs button[data-t=board]');b&&b.click()}});
+document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(!g)return;BT=g.dataset.go;const b=document.querySelector('#tabs button[data-t=board]');b&&b.click()});
+$('btabs').onclick=e=>{const b=e.target.closest('[data-bt]');if(b){BT=b.dataset.bt;drawBoard(list())}};
 ['bOwner','bCat','bQ'].forEach(i=>$(i).addEventListener('input',()=>drawBoard(list())));
 let DRAG=null;$('board').addEventListener('dragstart',e=>{const t=e.target.closest('.task');if(t)DRAG=t.dataset.id});
 $('board').addEventListener('dragover',e=>{const c=e.target.closest('.colm');if(c){e.preventDefault();c.classList.add('drop')}});
