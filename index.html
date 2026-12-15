@@ -11,7 +11,7 @@ async function boot() {
   const { initializeApp, deleteApp } = await import(G + 'firebase-app.js');
   const au = await import(G + 'firebase-auth.js');
   const fs = await import(G + 'firebase-firestore.js');
-  const app = initializeApp(CFG);
+  const app = initializeApp(CFG, 'endorse');
   const auth = au.getAuth(app);
   try { await au.setPersistence(auth, au.browserLocalPersistence); } catch (e) {}
   let db;
@@ -163,7 +163,7 @@ async function boot(){await new Promise(r=>{if(window.FBX_DONE)r();else addEvent
  ROSTER=await FBX.get('public/e_roster');
  let u=await FBX.authReady(),msg='';
  if(!ROSTER||!(ROSTER.users||[]).length){if(u){await FBX.signOut();u=null}await bootstrap();u=FBX.user()}
- for(;;){if(!u){await signIn(msg);u=FBX.user()}let rdErr=null;MEDOC=await FBX.get('e_users/'+u.uid).catch(e=>{rdErr=e;return null});if(MEDOC&&MEDOC.active)break;if(rdErr){await FBX.signOut();u=null;msg='Signed in, but the database could not be reached from this network ('+(rdErr.code||rdErr.message||'error')+'). Try again, or try on mobile data.';continue}await FBX.signOut();u=null;msg='This account is not active. Ask an admin for a new one-time password.'}
+ for(;;){if(!u){await signIn(msg);u=FBX.user()}let rdErr=null;MEDOC=await FBX.get('e_users/'+u.uid).catch(e=>{rdErr=e;return null});if(MEDOC&&MEDOC.active)break;if(rdErr){await FBX.signOut();u=null;msg=rdErr.code==='permission-denied'?'That login is not an Endorsement account. Pick your name and use your Endorsement password.':'Signed in, but the database could not be reached from this network ('+(rdErr.code||rdErr.message||'error')+'). Try again, or try on mobile data.';continue}await FBX.signOut();u=null;msg='This account is not active. Ask an admin for a new one-time password.'}
  if(MEDOC.must){for(;;){const p=await newPw();try{await FBX.setPw(p);await FBX.update('e_users/'+u.uid,{must:false});MEDOC.must=false;$('dlg').close();break}catch(e){toast('Could not save: '+(e.code||e.message))}}}
  ME=MEDOC.name;READY=true;$('who').textContent=ME.split(' ')[0];$('fab').hidden=false;status();
  FBX.onQuery('tasks',ch=>{ch.forEach(c=>c.type==='removed'?delete TASKS[c.id]:TASKS[c.id]=c.data);draw()},e=>toast('Cannot read tasks: '+(e.code||e.message)));
