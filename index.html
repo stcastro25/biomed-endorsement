@@ -15,7 +15,7 @@ async function boot() {
   const auth = au.getAuth(app);
   try { await au.setPersistence(auth, au.browserLocalPersistence); } catch (e) {}
   let db;
-  try { db = fs.initializeFirestore(app, { experimentalForceLongPolling: true, localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) }); }
+  try { db = fs.initializeFirestore(app, { experimentalForceLongPolling: true, localCache: fs.memoryLocalCache() }); }
   catch (e) { db = fs.getFirestore(app); }
   const ref = p => fs.doc(db, ...p.split('/'));
   const authReady = new Promise(res => { const u = au.onAuthStateChanged(auth, x => { u(); res(x); }); });
@@ -73,6 +73,9 @@ main{max-width:1250px;margin:0 auto;padding:14px}
 .board{display:grid;grid-template-columns:repeat(4,minmax(240px,1fr));gap:10px;overflow-x:auto}
 .colm{background:#e9eef3;border-radius:14px;padding:10px;min-height:200px}.colm h4{margin:2px 4px 10px;display:flex;justify-content:space-between;font-size:13.5px}
 .colm.drop{outline:3px dashed var(--pri)}
+.board .colm{max-height:calc(100vh - 215px);overflow:auto;overscroll-behavior:contain;padding-top:0}.board .colm h4{position:sticky;top:0;background:#e9eef3;margin:0 -10px 8px;padding:10px 14px 8px;z-index:2}
+.board .task{padding:8px 10px;margin-bottom:6px}.board .task .t{font-size:14px}.board .task .last{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.board .task .acts{margin-top:6px;gap:4px}.board .task .acts button{min-height:30px;padding:4px 8px;font-size:12px}
+@media(max-width:760px){.board .colm{max-height:calc(100vh - 290px)}}
 .sdd{max-height:240px;overflow:auto;position:absolute;left:0;right:0;top:100%;z-index:30;box-shadow:0 8px 24px #0003}.sw{position:relative}.kpi{cursor:pointer}.dl{max-height:460px;overflow:auto;padding-right:4px;overscroll-behavior:contain}.sdd:empty{display:none}.sdd{border:1px solid var(--line);border-radius:10px;padding:4px;background:#fff}
 .asug{display:flex;flex-direction:column;gap:4px;margin-top:4px}.asug button{text-align:left;border:1px solid var(--line);background:#f8fafc;border-radius:9px;padding:8px 10px;font-size:13px;cursor:pointer}.asug button b{color:var(--g)}
 .shf{display:grid;grid-template-columns:1fr 1fr;gap:8px}.shf .full{grid-column:1/-1}.shf label{font-size:12.5px;font-weight:700;color:var(--mut)}.shf select,.shf input{width:100%}.ckr{display:flex;gap:10px;flex-wrap:wrap;font-size:13.5px}.ckr label{color:var(--ink);font-weight:600}#shImg{width:100%;border:1px solid var(--line);border-radius:10px;margin-top:8px}#shTxt{width:100%;font-family:inherit;font-size:13px}@media(max-width:560px){.shf{grid-template-columns:1fr}}
@@ -115,7 +118,7 @@ table.t{width:100%;border-collapse:collapse;font-size:13px}table.t th,table.t td
   </div>
  </div>
 </section>
-<section id="t-board" hidden><div class="flt"><select id="bOwner"></select><select id="bCat"></select><input id="bQ" placeholder="Search…"></div><div class="btabs" id="btabs"></div><div class="board" id="board"></div><p class="hint">Use the buttons on each card to move it or add an update. On a computer you can also drag cards between columns.</p></section>
+<section id="t-board" hidden><div class="flt"><select id="bOwner"></select><select id="bCat"></select><select id="bDep"></select><input id="bQ" placeholder="Search…"></div><div class="btabs" id="btabs"></div><div class="board" id="board"></div><p class="hint">Use the buttons on each card to move it or add an update. On a computer you can also drag cards between columns.</p></section>
 <section id="t-list" hidden><div class="flt"><input id="lQ" placeholder="Search title, asset, location…"><select id="lSt"></select><select id="lOwner"></select><select id="lPri"></select></div>
  <div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th>Task</th><th>Status</th><th>Priority</th><th>Owner</th><th>Due</th><th>Asset / location</th><th>Updated</th></tr></thead><tbody id="lBody"></tbody></table></div></section>
 <section id="t-ho" hidden>
@@ -152,7 +155,14 @@ addEventListener('online',status);addEventListener('offline',status);
 const track=p=>{PENDING++;status();return p.then(r=>{PENDING--;status();return r},e=>{PENDING--;status();toast('Not saved: '+(e.code||e.message));throw e})};
 const people=()=>((ROSTER&&ROSTER.users)||[]).map(u=>u.name).sort();
 const overdue=t=>t.due&&t.status!=='done'&&t.due<today();
-const list=()=>Object.entries(TASKS).map(([id,t])=>Object.assign({id},t));
+let STAMP0='',LASTSNAP=0;
+async function putTask(id,data,merge=true){TASKS[id]=merge&&TASKS[id]?Object.assign({},TASKS[id],data):Object.assign({},data);draw();const p=FBX.set('tasks/'+id,data,merge);bump();return p}
+async function delTask(id){delete TASKS[id];draw();const p=FBX.del('tasks/'+id);bump();return p}
+function bump(){STAMP0=now()+Math.random();FBX.set('tasks/_stamp',{at:STAMP0,by:ME}).catch(()=>{})}
+async function resync(){try{const L=await FBX.list('tasks');const n={};for(const d of L)if(d.id!=='_stamp')n[d.id]=d.data;TASKS=n;draw()}catch(e){}}
+setInterval(async()=>{if(!READY||document.hidden)return;try{const st=await FBX.get('tasks/_stamp');const v=st&&st.at;if(v&&v!==STAMP0){STAMP0=v;if(Date.now()-LASTSNAP>4000)resync()}}catch(e){}},8000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&READY)resync()});
+const list=()=>Object.entries(TASKS).filter(([id])=>id!=='_stamp').map(([id,t])=>Object.assign({id},t));
 /* ---------- sign-in ---------- */
 function signIn(msg){return new Promise(res=>{const names=people();dialog('Sign in',`<div class="signlogo">${LOGO}<b>Biomed Endorsement</b><small>ED · ICU · CLINICS — Biomedical Engineering</small></div><label class="l">Your name</label><select id="siN">${names.map(n=>`<option>${esc(n)}</option>`)}</select><label class="l">Password</label><input type="password" id="siP"><p class="hint">First time? Use the one-time password you were given. Forgot it? Ask an admin.</p><p id="siE" style="color:var(--bad)">${esc(msg||'')}</p>`,'<button class="b pri" id="siGo">Sign in</button>');
  $('dlg').oncancel=e=>e.preventDefault();const last=localStorage.getItem('endorse_lastname');if(last&&names.includes(last))$('siN').value=last;
@@ -166,7 +176,7 @@ async function boot(){await new Promise(r=>{if(window.FBX_DONE)r();else addEvent
  for(;;){if(!u){await signIn(msg);u=FBX.user()}let rdErr=null;MEDOC=await FBX.get('e_users/'+u.uid).catch(e=>{rdErr=e;return null});if(MEDOC&&MEDOC.active)break;if(rdErr){await FBX.signOut();u=null;msg=rdErr.code==='permission-denied'?'That login is not an Endorsement account. Pick your name and use your Endorsement password.':'Signed in, but the database could not be reached from this network ('+(rdErr.code||rdErr.message||'error')+'). Try again, or try on mobile data.';continue}await FBX.signOut();u=null;msg='This account is not active. Ask an admin for a new one-time password.'}
  if(MEDOC.must){for(;;){const p=await newPw();try{await FBX.setPw(p);await FBX.update('e_users/'+u.uid,{must:false});MEDOC.must=false;$('dlg').close();break}catch(e){toast('Could not save: '+(e.code||e.message))}}}
  ME=MEDOC.name;READY=true;$('who').textContent=ME.split(' ')[0];$('fab').hidden=false;status();
- FBX.onQuery('tasks',ch=>{ch.forEach(c=>c.type==='removed'?delete TASKS[c.id]:TASKS[c.id]=c.data);draw()},e=>toast('Cannot read tasks: '+(e.code||e.message)));
+ FBX.onQuery('tasks',ch=>{LASTSNAP=Date.now();ch.forEach(c=>{if(c.id==='_stamp'){STAMP0=c.data&&c.data.at||STAMP0;return}c.type==='removed'?delete TASKS[c.id]:TASKS[c.id]=c.data});draw()},e=>toast('Cannot read tasks: '+(e.code||e.message)));
  FBX.onQuery('e_assets',ch=>{ch.forEach(c=>c.type==='removed'?delete ACH[c.id]:ACH[c.id]=c.data);buildAssets()},()=>{});
  FBX.onQuery('handovers',ch=>{ch.forEach(c=>c.type==='removed'?delete HOS[c.id]:HOS[c.id]=c.data);draw()},()=>{});
  FBX.onQuery('e_presence',ch=>{ch.forEach(c=>c.type==='removed'?delete ONLINE[c.id]:ONLINE[c.id]=c.data);drawOnline()},()=>{});
@@ -182,7 +192,7 @@ function quickUpd(id){const t=TASKS[id];if(!t)return;let st=t.status;
  `<button class="b" onclick="document.getElementById('dlg').close()">Cancel</button><button class="b pri" id="qSave">Save update</button>`);
  $('qS').onclick=e=>{const b=e.target.closest('button');if(!b)return;st=b.dataset.s;[...$('qS').children].forEach(x=>x.classList.toggle('on',x===b))};
  $('qSave').onclick=async()=>{const v=$('qN').value.trim();if(!v&&st===t.status){$('qN').focus();return}const n=(t.notes||[]).slice();if(st!==t.status)n.push({t:now(),u:ME,text:'Status → '+ST[st]});if(v)n.push({t:now(),u:ME,text:v});
-  $('dlg').close();await track(FBX.set('tasks/'+id,{status:st,notes:n,updated:now(),upBy:ME,...(st==='done'&&t.status!=='done'?{doneAt:now()}:{})},true));toast('Update saved')};
+  $('dlg').close();await track(putTask(id,{status:st,notes:n,updated:now(),upBy:ME,...(st==='done'&&t.status!=='done'?{doneAt:now()}:{})},true));toast('Update saved')};
  setTimeout(()=>$('qN').focus(),50)}
 function openTask(id){const t=id?TASKS[id]:{title:'',desc:'',status:'todo',pri:'Medium',owner:ME,due:'',asset:'',loc:'',cat:'Breakdown / repair',notes:[]};
  const opt=(a,v)=>a.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('');
@@ -200,12 +210,12 @@ function openTask(id){const t=id?TASKS[id]:{title:'',desc:'',status:'todo',pri:'
   const nid=id||rid();if(!id){d.created=now();d.by=ME;d.notes=[]}
   const nt=$('fN')&&$('fN').value.trim();const notes=(id?TASKS[id].notes||[]:[]).slice();
   if(id&&TASKS[id].status!==d.status)notes.push({t:now(),u:ME,text:'Status → '+ST[d.status]});if(nt)notes.push({t:now(),u:ME,text:nt});d.notes=notes;
-  $('dlg').close();await track(FBX.set('tasks/'+nid,d,true));toast(id?'Saved':'Task added')};
+  $('dlg').close();await track(putTask(nid,d,true));toast(id?'Saved':'Task added')};
  assetPicker();suggest($('fDep'),$('fDepS'),()=>DEPTS,v=>v,true);suggest($('fT'),$('fTS'),()=>EQT,v=>v.charAt(0)+v.slice(1).toLowerCase()+' – ',false);
- if($('fNb'))$('fNb').onclick=async()=>{const v=$('fN').value.trim();if(!v)return;const n=(TASKS[id].notes||[]).concat({t:now(),u:ME,text:v});await track(FBX.set('tasks/'+id,{notes:n,updated:now(),upBy:ME},true));openTask(id)};
- if($('fDel'))$('fDel').onclick=async()=>{if(!confirm('Delete this task for everyone?'))return;$('dlg').close();await track(FBX.del('tasks/'+id));toast('Deleted')};
+ if($('fNb'))$('fNb').onclick=async()=>{const v=$('fN').value.trim();if(!v)return;const n=(TASKS[id].notes||[]).concat({t:now(),u:ME,text:v});await track(putTask(id,{notes:n,updated:now(),upBy:ME},true));openTask(id)};
+ if($('fDel'))$('fDel').onclick=async()=>{if(!confirm('Delete this task for everyone?'))return;$('dlg').close();await track(delTask(id));toast('Deleted')};
  setTimeout(()=>$('fT').focus(),50)}
-async function setStatus(id,s){const t=TASKS[id];if(!t||t.status===s)return;const n=(t.notes||[]).concat({t:now(),u:ME,text:'Status → '+ST[s]});await track(FBX.set('tasks/'+id,{status:s,notes:n,updated:now(),upBy:ME,...(s==='done'?{doneAt:now()}:{})},true))}
+async function setStatus(id,s){const t=TASKS[id];if(!t||t.status===s)return;const n=(t.notes||[]).concat({t:now(),u:ME,text:'Status → '+ST[s]});await track(putTask(id,{status:s,notes:n,updated:now(),upBy:ME,...(s==='done'?{doneAt:now()}:{})},true))}
 document.addEventListener('click',e=>{const k=e.target.closest('.task [data-mv],.task [data-upd]');if(k){e.stopPropagation();const id=k.closest('.task').dataset.id;if(k.dataset.upd)quickUpd(id);else{setStatus(id,k.dataset.mv);toast('Moved to '+ST[k.dataset.mv])}return}const c=e.target.closest('.task,tr[data-id]');if(c&&c.dataset.id)openTask(c.dataset.id)});
 
 /* ---------- asset list (from Excel, stored in the protected database) ---------- */
@@ -251,10 +261,10 @@ function shareDlg(){const L=list(),U=a=>[...new Set(a.filter(Boolean))].sort();
  <div><label>Changed in</label><select id="sDays"><option value="">Any time</option><option value="1">Last 24 hours</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option></select></div>
  <div class="full"><label>Asset / word search</label><input id="sQ" placeholder="optional, e.g. ventilator or asset no."></div>
  <div class="full"><label>Show</label><div class="ckr">${Object.entries(ST).map(([k,v])=>`<label><input type="checkbox" class="sSt" value="${k}" checked> ${v}</label>`).join('')}<label><input type="checkbox" id="sNotes" checked> Latest update note</label></div></div>
- <div class="full"><label>Title on the picture</label><input id="sTitle" placeholder="Biomedical update"></div></div>
+ <div><label>Title on the picture</label><input id="sTitle" placeholder="Equipment status update"></div><div><label>Contact (shown at the bottom)</label><input id="sCt" placeholder="e.g. Ext 1234 / Biomed on-call 05x…" value="${esc((()=>{try{return localStorage.getItem('endorse_contact')||''}catch(e){return''}})())}"></div></div>
  <p class="hint" id="sCount"></p><canvas id="shCv" hidden></canvas><img id="shImg" alt="preview"><label class="l">Message</label><textarea id="shTxt" rows="8"></textarea>`,
  `<button class="b" id="sCopy">📋 Copy message</button><button class="b" id="sWa">WhatsApp</button><button class="b" id="sDl">⬇ Picture</button><button class="b pri" id="sShare">📤 Share</button>`);
- const ids=['sDep','sLoc','sCat','sOwn','sPri','sDays','sQ','sNotes','sTitle'];ids.forEach(i=>$(i).addEventListener('input',shareGen));document.querySelectorAll('.sSt').forEach(c=>c.onchange=shareGen);
+ const ids=['sDep','sLoc','sCat','sOwn','sPri','sDays','sQ','sNotes','sTitle','sCt'];ids.forEach(i=>$(i).addEventListener('input',shareGen));document.querySelectorAll('.sSt').forEach(c=>c.onchange=shareGen);
  $('sCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('shTxt').value);toast('Message copied')}catch(e){$('shTxt').select();document.execCommand('copy');toast('Message copied')}};
  $('sWa').onclick=()=>window.open('https://wa.me/?text='+encodeURIComponent($('shTxt').value),'_blank');
  $('sDl').onclick=()=>{const a=document.createElement('a');a.href=$('shCv').toDataURL('image/png');a.download=shName()+'.png';a.click()};
@@ -264,26 +274,39 @@ const shName=()=>'Biomed_update_'+($('sDep').value||$('sLoc').value||'all').repl
 function shareSel(){const dp=$('sDep').value,loc=$('sLoc').value.trim().toLowerCase(),c=$('sCat').value,ow=$('sOwn').value,p=$('sPri').value,d=+$('sDays').value,q=$('sQ').value.trim().toLowerCase(),st=[...document.querySelectorAll('.sSt:checked')].map(x=>x.value),since=d?Date.now()-d*864e5:0;
  return list().filter(t=>st.includes(t.status)&&(!dp||t.dept===dp)&&(!loc||(t.loc||'').toLowerCase().includes(loc))&&(!c||t.cat===c)&&(!ow||t.owner===ow)&&(!p||t.pri===p)&&(!q||[t.title,t.asset,t.desc].join(' ').toLowerCase().includes(q))&&(!since||t.status!=='done'||new Date(t.updated||t.created).getTime()>=since)&&(!since||t.status==='doing'||t.status==='blocked'||t.status==='todo'||new Date(t.updated||t.created).getTime()>=since))}
 function lastTxt(t){const n=(t.notes||[]).filter(x=>!/^Status →/.test(x.text)).slice(-1)[0];return n?n.text:''}
-function shareGen(){const T=shareSel(),dep=[$('sDep').value,$('sLoc').value.trim()].filter(Boolean).join(' – '),title=$('sTitle').value.trim()||'Biomedical update',wn=$('sNotes').checked,today=new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'});
+const PL={doing:['🔧','Being repaired / worked on','#0b6bd6'],blocked:['⏳','Waiting – parts, vendor or approval','#c26a00'],todo:['📋','Scheduled – not started yet','#5b6b82'],done:['✅','Completed – ready to use','#178a3e']};
+const dmy=d=>{if(!d)return'';const x=new Date(d.length===10?d+'T00:00':d);return x.toLocaleDateString('en-GB',{day:'numeric',month:'short'})};
+function shareGen(){const T=shareSel(),depN=$('sDep').value,room=$('sLoc').value.trim(),dep=[depN,room].filter(Boolean).join(' – '),title=$('sTitle').value.trim()||'Equipment status update',wn=$('sNotes').checked,ct=$('sCt').value.trim(),today=new Date().toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+ try{localStorage.setItem('endorse_contact',ct)}catch(e){}
  const order=['doing','blocked','todo','done'];T.sort((a,b)=>order.indexOf(a.status)-order.indexOf(b.status)||(b.updated||'').localeCompare(a.updated||''));
- $('sCount').textContent=T.length+' task'+(T.length==1?'':'s')+' match these filters';
+ $('sCount').textContent=T.length+' item'+(T.length==1?'':'s')+' match these filters';
+ const cnt=k=>T.filter(t=>t.status===k).length;
+ const summ=T.length?`Biomedical Engineering is handling ${T.length} item${T.length==1?'':'s'}${dep?' for '+dep:''}: `+order.filter(k=>cnt(k)).map(k=>cnt(k)+' '+{doing:'being repaired',blocked:'waiting',todo:'scheduled',done:'completed'}[k]).join(', ')+'.':'There are no open equipment issues to report'+(dep?' for '+dep:'')+'.';
+ const where=t=>[!depN?t.dept:'',t.loc].filter(Boolean).join(', ');
+ const line2=t=>[t.asset?'Asset '+t.asset:'',where(t)?'Location: '+where(t):''].filter(Boolean).join('  ·  ');
+ const when=t=>t.status==='done'?(t.doneAt?'Completed '+dmy(t.doneAt):''):(t.due?(overdue(t)?'Delayed – was expected '+dmy(t.due):'Expected by '+dmy(t.due)):'');
  // message
- let m=`*${title}${dep?' – '+dep:''}*\n${today}\n`;for(const k of order){const g=T.filter(t=>t.status===k);if(!g.length)continue;m+=`\n*${ST[k]} (${g.length})*\n`;for(const t of g){m+=`• ${t.title}${t.asset?' ['+t.asset+']':''}${!dep&&(t.dept||t.loc)?' – '+[t.dept,t.loc].filter(Boolean).join(', '):''}${t.due&&k!=='done'?' (due '+t.due.slice(8)+'/'+t.due.slice(5,7)+')':''}\n`;const n=wn&&lastTxt(t);if(n)m+=`   ↳ ${n}\n`}}
- if(!T.length)m+='\nNo tasks to report for this selection.\n';m+='\n– Biomedical Engineering, MAIR';$('shTxt').value=m;
+ let m=`*${title}${dep?' – '+dep:''}*\n${today}\n\n${summ}\n`;for(const k of order){const g=T.filter(t=>t.status===k);if(!g.length)continue;m+=`\n${PL[k][0]} *${PL[k][1]}* (${g.length})\n`;for(const t of g){m+=`• ${t.title}`+(line2(t)?` (${line2(t)})`:'')+'\n';const n=wn&&lastTxt(t);if(n)m+=`   Latest: ${n}\n`;if(when(t))m+=`   ${when(t)}\n`}}
+ m+=`\nQuestions? Contact Biomedical Engineering${ct?' – '+ct:''}.`;$('shTxt').value=m;
  // picture
- const cv=$('shCv'),W=1080,P=48,x=cv.getContext('2d');const col={todo:'#64748b',doing:'#0095d4',blocked:'#d97706',done:'#16a34a'};
+ const cv=$('shCv'),W=1080,P=48,x=cv.getContext('2d'),F='system-ui,"Segoe UI",Arial',FE='"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",system-ui';
  const wrap=(s,w,f)=>{x.font=f;const o=[];let l='';for(const wd of String(s).split(' ')){const tt=l?l+' '+wd:wd;if(x.measureText(tt).width>w&&l){o.push(l);l=wd}else l=tt}if(l)o.push(l);return o};
- const rows=T.map(t=>{const a=wrap(t.title+(t.asset?'  ·  '+t.asset:''),W-2*P-200,'bold 28px system-ui,Segoe UI,Arial');const meta=[!dep?[t.dept,t.loc].filter(Boolean).join(', '):'',t.owner?'👤 '+t.owner:'',t.due&&t.status!=='done'?'Due '+t.due.slice(8)+'/'+t.due.slice(5,7):''].filter(Boolean).join('   ');const n=wn&&lastTxt(t)?wrap('💬 '+lastTxt(t),W-2*P-60,'24px system-ui,Segoe UI,Arial').slice(0,3):[];return{t,a,meta,n,h:28+a.length*36+(meta?32:0)+n.length*32+24}});
- const H=Math.max(560,300+rows.reduce((s,r)=>s+r.h+14,0)+(T.length?0:80)+80);cv.width=W;cv.height=H;
- x.fillStyle='#f2f5f8';x.fillRect(0,0,W,H);const hg=x.createLinearGradient(0,0,W,150);hg.addColorStop(0,'#062a66');hg.addColorStop(1,'#1166c9');x.fillStyle=hg;x.fillRect(0,0,W,150);try{x.drawImage(LOGOIMG,W-P-100,25,100,100)}catch(e){}x.fillStyle='#fff';x.font='bold 44px system-ui,Segoe UI,Arial';x.fillText(title,P,72);x.font='28px system-ui,Segoe UI,Arial';x.fillStyle='#cfe0ff';x.fillText((dep?dep+'  ·  ':'')+today,P,120);
- const ks=order.map(k=>[k,T.filter(t=>t.status===k).length]),kw=(W-2*P-3*16)/4;ks.forEach(([k,n],i)=>{const X=P+i*(kw+16),Y=176;x.fillStyle='#fff';rr(x,X,Y,kw,100,16);x.fill();x.fillStyle=col[k];x.fillRect(X,Y+14,6,72);x.font='bold 44px system-ui,Arial';x.fillText(n,X+24,Y+56);x.fillStyle='#6b7686';x.font='22px system-ui,Arial';x.fillText(ST[k],X+24,Y+86)});
- let y=310;if(!T.length){x.fillStyle='#6b7686';x.font='28px system-ui,Arial';x.fillText('No tasks to report for this selection.',P,y+30)}
- for(const r of rows){x.fillStyle='#fff';rr(x,P,y,W-2*P,r.h,16);x.fill();x.fillStyle=col[r.t.status];rr(x,P,y,8,r.h,4);x.fill();
-  const lab=ST[r.t.status];x.font='bold 20px system-ui,Arial';const lw=x.measureText(lab).width+28;x.fillStyle=col[r.t.status]+'22';rr(x,W-P-lw-20,y+20,lw,36,18);x.fill();x.fillStyle=col[r.t.status];x.fillText(lab,W-P-lw-6,y+45);
-  let yy=y+50;x.fillStyle='#17212b';x.font='bold 28px system-ui,Segoe UI,Arial';for(const l of r.a){x.fillText(l,P+30,yy);yy+=36}
-  if(r.meta){x.fillStyle='#6b7686';x.font='22px system-ui,Arial';x.fillText(r.meta,P+30,yy-4);yy+=32}
-  x.fillStyle='#334155';x.font='24px system-ui,Segoe UI,Arial';for(const l of r.n){x.fillText(l,P+30,yy);yy+=32}y+=r.h+14}
- x.fillStyle='#6b7686';x.font='20px system-ui,Arial';x.fillText('Biomed Endorsement · ED · ICU · Clinics · generated '+fmt(new Date().toISOString()),P,H-32);
+ const IW=W-2*P-56;
+ const sumL=wrap(summ,W-2*P-48,'500 27px '+F);
+ const CMP=T.length>10,MAX=CMP?24:10;let shown=0;const cut=(l)=>l.length>1?[l[0].replace(/.{0,2}$/,'…')]:l;
+ const groups=order.map(k=>{const all=T.filter(t=>t.status===k);const take=all.slice(0,CMP?6:10);return{k,total:all.length,more:all.length-take.length,items:take.map(t=>{let a=wrap(t.title,IW,'bold 29px '+F);if(CMP)a=cut(a);let l2=line2(t)?wrap(line2(t),IW,'23px '+F):[];if(CMP)l2=cut(l2);const n=wn&&lastTxt(t)?(CMP?cut(wrap('Latest: '+lastTxt(t),IW,'italic 24px '+F)):wrap('Latest: '+lastTxt(t),IW,'italic 24px '+F).slice(0,3)):[];const w=when(t);return{t,a,l2,n,w,h:24+a.length*36+l2.length*30+n.length*31+(w?32:0)+18}})}}).filter(g=>g.total);
+ let H=200+40+sumL.length*36+40+30;for(const g of groups)H+=70+g.items.reduce((s,r)=>s+r.h+12,0)+16+(g.more?44:0);H+=T.length?0:20;H+=110;H=Math.max(H,620);cv.width=W;cv.height=H;
+ x.fillStyle='#f3f6fb';x.fillRect(0,0,W,H);const hg=x.createLinearGradient(0,0,W,190);hg.addColorStop(0,'#062a66');hg.addColorStop(1,'#1166c9');x.fillStyle=hg;x.fillRect(0,0,W,190);
+ try{x.drawImage(LOGOIMG,W-P-110,40,110,110)}catch(e){}
+ x.fillStyle='#cfe0ff';x.font='600 24px '+F;x.fillText('BIOMEDICAL ENGINEERING',P,58);x.fillStyle='#fff';x.font='bold 46px '+F;x.fillText(title,P,112);x.font='28px '+F;x.fillStyle='#e2ecff';x.fillText((dep?dep+'   ·   ':'')+today,P,158);
+ let y=222;x.fillStyle='#fff';rr(x,P,y,W-2*P,sumL.length*36+40,18);x.fill();x.fillStyle='#0a2d6e';x.fillRect(P,y+14,6,sumL.length*36+12);x.fillStyle='#14213a';x.font='500 27px '+F;sumL.forEach((l,i)=>x.fillText(l,P+26,y+46+i*36));y+=sumL.length*36+40+30;
+ for(const g of groups){const [ic,lab,c]=PL[g.k];x.fillStyle=c;rr(x,P,y,W-2*P,54,14);x.fill();x.fillStyle='#fff';x.font='30px '+FE;x.fillText(ic,P+18,y+38);x.font='bold 26px '+F;x.fillText(lab,P+66,y+36);x.font='bold 26px '+F;const cs=String(g.total);x.fillText(cs,W-P-22-x.measureText(cs).width,y+36);y+=66;const G0=g;
+  for(const r of g.items){x.fillStyle='#fff';rr(x,P,y,W-2*P,r.h,14);x.fill();x.fillStyle=c;rr(x,P,y,7,r.h,3);x.fill();let yy=y+46;x.fillStyle='#14213a';x.font='bold 29px '+F;for(const l of r.a){x.fillText(l,P+30,yy);yy+=36}
+   x.fillStyle='#5f6b80';x.font='23px '+F;for(const l of r.l2){x.fillText(l,P+30,yy-4);yy+=30}
+   x.fillStyle='#334155';x.font='italic 24px '+F;for(const l of r.n){x.fillText(l,P+30,yy);yy+=31}
+   if(r.w){x.fillStyle=/Delayed/.test(r.w)?'#c0392b':c;x.font='bold 23px '+F;x.fillText(r.w,P+30,yy);yy+=32}y+=r.h+12}if(G0.more){x.fillStyle='#5f6b80';x.font='italic 24px '+F;x.fillText('+ '+G0.more+' more '+(G0.more==1?'item':'items')+' – ask Biomedical Engineering for the full list',P+12,y+24);y+=44}y+=16}
+ if(!T.length){x.fillStyle='#178a3e';x.font='bold 30px '+F;x.fillText('✓ All equipment issues are resolved.',P,y+10);y+=40}
+ x.fillStyle='#0a2d6e';rr(x,0,H-90,W,90,0);x.fill();x.fillStyle='#fff';x.font='bold 25px '+F;x.fillText('Questions? Contact Biomedical Engineering'+(ct?' – '+ct:''),P,H-50);x.fillStyle='#b9d3ff';x.font='20px '+F;x.fillText('Generated '+fmt(new Date().toISOString())+' · Biomed Endorsement',P,H-20);
  $('shImg').src=cv.toDataURL('image/png')}
 function rr(x,a,b,w,h,r){x.beginPath();x.moveTo(a+r,b);x.arcTo(a+w,b,a+w,b+h,r);x.arcTo(a+w,b+h,a,b+h,r);x.arcTo(a,b+h,a,b,r);x.arcTo(a,b,a+w,b,r);x.closePath()}
 $('shareBtn').onclick=shareDlg;
@@ -308,14 +331,14 @@ function drawDash(L){const wk=Date.now()-7*864e5;const c=s=>L.filter(t=>t.status
 $('kpis').onclick=e=>{const k=e.target.closest('.kpi');if(!k)return;show('list');$('lSt').value=k.dataset.k;drawList(list())};
 $('feed').onclick=e=>{const a=e.target.closest('[data-open]');if(a)openTask(a.dataset.open)};
 function fillSel(id,first,arr,val){const el=$(id);const v=el.value;el.innerHTML=`<option value="">${first}</option>`+arr.map(x=>Array.isArray(x)?`<option value="${esc(x[0])}">${esc(x[1])}</option>`:`<option>${esc(x)}</option>`).join('');el.value=val??v}
-function drawBoard(L){fillSel('bOwner','Everyone',people());fillSel('bCat','All categories',CAT);const o=$('bOwner').value,c=$('bCat').value,q=$('bQ').value.toLowerCase();
- const F=L.filter(t=>(!o||t.owner===o)&&(!c||t.cat===c)&&(!q||[t.title,t.asset,t.dept,t.loc,t.desc].join(' ').toLowerCase().includes(q)));
+function drawBoard(L){fillSel('bOwner','Everyone',people());fillSel('bCat','All categories',CAT);fillSel('bDep','All departments',[...new Set(L.map(t=>t.dept).filter(Boolean))].sort());const o=$('bOwner').value,c=$('bCat').value,dp=$('bDep').value,q=$('bQ').value.toLowerCase();
+ const F=L.filter(t=>(!o||t.owner===o)&&(!c||t.cat===c)&&(!dp||t.dept===dp)&&(!q||[t.title,t.asset,t.dept,t.loc,t.desc].join(' ').toLowerCase().includes(q)));
  $('btabs').innerHTML=Object.entries(ST).map(([k,v])=>`<button data-bt="${k}" class="${k===BT?'on':''}">${v} ${F.filter(t=>t.status===k).length}</button>`).join('');
  $('board').innerHTML=Object.entries(ST).map(([k,v])=>{const T=F.filter(t=>t.status===k).sort((a,b)=>(b.updated||'').localeCompare(a.updated||''));return`<div class="colm ${k===BT?'show':''}" data-col="${k}"><h4><span style="color:${STC[k]}">● ${v}</span><span class="pill">${T.length}</span></h4>${T.slice(0,k==='done'?30:200).map(taskCard).join('')}</div>`}).join('')}
 let BT='doing';document.addEventListener('click',e=>{const k=e.target.closest('.kpi[data-k]');if(!k)return;const v=k.dataset.k;if(v==='od'){$('lSt').value='od';const b=document.querySelector('#tabs button[data-t=list]');b&&b.click();setTimeout(()=>{$('lSt').value='od';drawList(list())},50)}else{BT=v;const b=document.querySelector('#tabs button[data-t=board]');b&&b.click()}});
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(!g)return;BT=g.dataset.go;const b=document.querySelector('#tabs button[data-t=board]');b&&b.click()});
 $('btabs').onclick=e=>{const b=e.target.closest('[data-bt]');if(b){BT=b.dataset.bt;drawBoard(list())}};
-['bOwner','bCat','bQ'].forEach(i=>$(i).addEventListener('input',()=>drawBoard(list())));
+['bOwner','bCat','bDep','bQ'].forEach(i=>$(i).addEventListener('input',()=>drawBoard(list())));
 let DRAG=null;$('board').addEventListener('dragstart',e=>{const t=e.target.closest('.task');if(t)DRAG=t.dataset.id});
 $('board').addEventListener('dragover',e=>{const c=e.target.closest('.colm');if(c){e.preventDefault();c.classList.add('drop')}});
 $('board').addEventListener('dragleave',e=>{const c=e.target.closest('.colm');if(c)c.classList.remove('drop')});
