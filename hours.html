@@ -1,0 +1,393 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0a2d6e"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="My Hours"><title>My Hours – overtime tracker</title><script>
+/* ===== Firebase project settings – filled in once (safe to be public: access is controlled by logins + security rules) ===== */
+window.FIREBASE_CONFIG = {"apiKey":"AIzaSyDO-ExsJJiUpiomn3TjbHLMxoP0O4MBhIo","authDomain":"mair-equipment-audit.firebaseapp.com","projectId":"mair-equipment-audit","storageBucket":"mair-equipment-audit.firebasestorage.app","messagingSenderId":"858188173440","appId":"1:858188173440:web:030092fdd35754942f5665"};
+</script>
+<script type="module">
+/* Thin connection layer between the app and Google Firebase (login + live database). */
+const CFG = window.FIREBASE_CONFIG;
+const V = '10.12.2', G = 'https://www.gstatic.com/firebasejs/' + V + '/';
+async function boot() {
+  if (!CFG || !CFG.apiKey) { window.FBX_ERR = 'noconfig'; return; }
+  const { initializeApp, deleteApp } = await import(G + 'firebase-app.js');
+  const au = await import(G + 'firebase-auth.js');
+  const fs = await import(G + 'firebase-firestore.js');
+  const app = initializeApp(CFG, 'hours');
+  const auth = au.getAuth(app);
+  try { await au.setPersistence(auth, au.browserLocalPersistence); } catch (e) {}
+  let db;
+  try { db = fs.initializeFirestore(app, { experimentalForceLongPolling: true, localCache: fs.memoryLocalCache() }); }
+  catch (e) { db = fs.getFirestore(app); }
+  const ref = p => fs.doc(db, ...p.split('/'));
+  const authReady = new Promise(res => { const u = au.onAuthStateChanged(auth, x => { u(); res(x); }); });
+  const wrap = d => d.exists() ? d.data() : null;
+  window.FBX = {
+    authReady: async () => { const u = await authReady; return auth.currentUser ? { uid: auth.currentUser.uid, email: auth.currentUser.email } : (u ? { uid: u.uid, email: u.email } : null); },
+    user: () => auth.currentUser ? { uid: auth.currentUser.uid, email: auth.currentUser.email } : null,
+    signIn: (e, p) => au.signInWithEmailAndPassword(auth, e, p).then(c => ({ uid: c.user.uid, email: c.user.email })),
+    signOut: () => au.signOut(auth),
+    resetPw: e => au.sendPasswordResetEmail(auth, e),
+    createSelf: (e, p) => au.createUserWithEmailAndPassword(auth, e, p).then(c => c.user.uid),
+    createUser: async (e, p) => {               /* make an account for someone else without signing out of yours */
+      const a2 = initializeApp(CFG, 'sec' + Date.now() + Math.random().toString(36).slice(2));
+      try { const a2u = au.getAuth(a2); const c = await au.createUserWithEmailAndPassword(a2u, e, p); const uid = c.user.uid; await au.signOut(a2u); return uid; }
+      finally { try { await deleteApp(a2); } catch (_) {} }
+    },
+    setPw: p => au.updatePassword(auth.currentUser, p),
+    changePw: async (oldPw, newPw) => { const u = auth.currentUser; await au.reauthenticateWithCredential(u, au.EmailAuthProvider.credential(u.email, oldPw)); await au.updatePassword(u, newPw); },
+    get: async p => { try { return wrap(await fs.getDocFromServer(ref(p))); } catch (e) { if (e && /permission/.test(e.code || '')) throw e; return wrap(await fs.getDoc(ref(p))); } },
+    set: (p, d, merge) => fs.setDoc(ref(p), d, merge ? { merge: true } : {}),
+    update: (p, d) => fs.updateDoc(ref(p), d),
+    del: p => fs.deleteDoc(ref(p)),
+    append: (p, base, entries) => fs.setDoc(ref(p), Object.assign({}, base, { entries: fs.arrayUnion(...entries) }), { merge: true }),
+    onDoc: (p, cb, err) => fs.onSnapshot(ref(p), s => cb(wrap(s)), err),
+    onQuery: (coll, cb, err) => fs.onSnapshot(fs.collection(db, coll), s => cb(s.docChanges().map(c => ({ type: c.type, id: c.doc.id, data: c.doc.data() }))), err),
+    list: async (coll, o = {}) => { const c = []; if (o.order) c.push(fs.orderBy(...o.order)); if (o.limit) c.push(fs.limit(o.limit));
+      const s = await fs.getDocs(fs.query(fs.collection(db, coll), ...c)); return s.docs.map(d => ({ id: d.id, data: d.data() })); }
+  };
+}
+boot().catch(e => { window.FBX_ERR = 'load: ' + (e && e.message || e); }).finally(() => { window.FBX_DONE = 1; dispatchEvent(new Event('fbx')); });
+</script>
+</head><body><style>
+:root{--g:#0a2d6e;--pri:#0b4aa2;--pri2:#e6effc;--bg:#f2f5fa;--card:#fff;--ink:#14213a;--mut:#5f6b80;--line:#e1e7f0;--ok:#178a3e;--okb:#e6f6ec;--bad:#c0392b;--badb:#fdecea;--warn:#c26a00;--warnb:#fff4e5}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,"Segoe UI",Roboto,Arial,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 12px;font-weight:600}
+button:hover{border-color:#b9c7dd}button.pri{background:var(--pri);border-color:var(--pri);color:#fff}button.pri:hover{background:#093d86}
+button.sm{padding:4px 9px;font-size:13px;border-radius:8px}button.ghost{background:transparent;border-color:transparent}
+input,select,textarea{border:1px solid var(--line);border-radius:9px;padding:7px 9px;background:#fff;width:100%}
+input:focus,select:focus,textarea:focus{outline:2px solid #9cc8ff;border-color:var(--pri)}
+label{font-size:12.5px;font-weight:700;color:var(--mut);display:block;margin:0 0 3px}
+header{background:linear-gradient(100deg,#062a66,#0b4aa2 60%,#1166c9);color:#fff;padding:10px 16px;display:flex;align-items:center;gap:12px;box-shadow:0 2px 10px #062a6640;position:sticky;top:0;z-index:20}
+header .lg svg{width:40px;height:40px;display:block;filter:drop-shadow(0 2px 4px #0004)}
+header h1{font-size:18px;margin:0;line-height:1.15}header h1 small{display:block;font-size:11px;font-weight:500;opacity:.85;letter-spacing:.4px}
+header .sp{flex:1}header .who{font-size:12.5px;opacity:.9}
+nav{display:flex;gap:4px;background:#fff;border-bottom:1px solid var(--line);padding:0 12px;position:sticky;top:60px;z-index:19;overflow-x:auto}
+nav button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:12px 12px 9px;color:var(--mut);white-space:nowrap}
+nav button.on{color:var(--pri);border-bottom-color:var(--pri)}
+main{max-width:1240px;margin:0 auto;padding:14px 14px 80px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+.card h2{font-size:16px;margin:0 0 10px}
+.row{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.hint{color:var(--mut);font-size:13px}
+.kpis{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:14px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.kpi b{display:block;font-size:26px;line-height:1.1}.kpi span{font-size:12.5px;color:var(--mut);font-weight:600}
+.kpi.ot b{color:var(--ok)}.kpi.ut b{color:var(--bad)}.kpi.bk{background:var(--g);color:#fff;border-color:var(--g)}.kpi.bk span{color:#cfe0ff}
+.pos{color:var(--ok);font-weight:700}.neg{color:var(--bad);font-weight:700}.zero{color:var(--mut)}
+table{border-collapse:collapse;width:100%}
+th{font-size:12px;color:var(--mut);text-align:left;font-weight:700;padding:6px 6px;border-bottom:2px solid var(--line);white-space:nowrap;background:#fff}
+td{padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr.we td{background:#fafbfd}tr.today td{background:#fffbe6}tr.wk td{background:var(--pri2);font-weight:700;font-size:13px}
+td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+td input[type=time]{width:96px;padding:5px}td select{width:auto;min-width:92px;padding:5px}td input.nt{min-width:140px;padding:5px}
+.tag{display:inline-block;border-radius:20px;padding:1px 8px;font-size:11.5px;font-weight:700;background:#eef2f7;color:var(--mut);margin:1px 2px 1px 0}
+.tag.w{background:var(--warnb);color:var(--warn)}.tag.r{background:var(--badb);color:var(--bad)}.tag.g{background:var(--okb);color:var(--ok)}
+.scroll{overflow-x:auto}
+.today-card{background:linear-gradient(100deg,#062a66,#0b4aa2);color:#fff;border:0}
+.today-card label{color:#cfe0ff}.today-card button{color:var(--g)}.today-card .hint{color:#cfe0ff}.today-card input{max-width:140px}
+.modal{position:fixed;inset:0;background:#0007;display:none;align-items:flex-start;justify-content:center;z-index:50;padding:30px 12px;overflow:auto}
+.modal.on{display:flex}.modal .box{background:#fff;border-radius:16px;max-width:760px;width:100%;padding:18px}
+.modal h3{margin:0 0 12px}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#14213a;color:#fff;padding:10px 16px;border-radius:12px;z-index:60;display:none;max-width:92vw}
+.chart{display:flex;align-items:flex-end;gap:6px;height:180px;padding:8px 4px 0;border-bottom:1px solid var(--line)}
+.chart .c{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:11px;color:var(--mut)}
+.chart .b{width:100%;max-width:46px;border-radius:6px 6px 0 0;background:var(--pri)}.chart .b.n{background:#e6a19a}
+.chart .v{font-weight:700;color:var(--ink);font-size:11.5px}
+.sign{display:grid;place-items:center;min-height:70vh}.sign .box{background:#fff;border-radius:18px;padding:22px;max-width:420px;width:100%;border:1px solid var(--line);box-shadow:0 10px 40px #0a2d6e22}
+.sign .lgB{text-align:center}.sign .lgB svg{width:78px;height:78px}
+.err{color:var(--bad);font-size:13px;margin-top:8px;min-height:18px}
+.co{font-size:12px}.co div{white-space:nowrap}
+@media(max-width:760px){
+ header h1 small{display:none}
+ #mT thead{display:none}#mT tr.d{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px 8px;padding:8px 4px;border-bottom:1px solid var(--line)}
+ #mT tr.d td{border:0;padding:2px}#mT tr.d td:first-child{grid-column:1/-1;font-weight:700}#mT tr.d td.nt{grid-column:1/-1}
+ #mT tr.d td::before{content:attr(data-l);display:block;font-size:11px;color:var(--mut);font-weight:600}#mT tr.d td:first-child::before{display:none}
+ #mT tr.wk{display:block}#mT tr.wk td{display:inline-block;border:0}
+ td.num{text-align:left}td input[type=time]{width:100%}
+}
+@media print{header,nav,.noprint{display:none!important}}
+</style>
+<header><span class="lg" id="lgH"></span><h1>My Hours<small>Overtime &amp; excess-hours tracker · Biomedical Engineering</small></h1><span class="sp"></span><span class="who" id="who"></span><span id="sync" class="who"></span></header>
+<nav id="tabs"><button data-t="month" class="on">📅 Month</button><button data-t="dash">📊 Dashboard</button><button data-t="report">📄 Report &amp; export</button><button data-t="set">⚙ Settings</button></nav>
+<main>
+<div id="signin" class="sign" hidden><div class="box"><div class="lgB" id="lgS"></div><h2 style="text-align:center;margin:8px 0 2px">My Hours</h2><p class="hint" style="text-align:center;margin:0 0 14px">Your own record of worked hours, overtime and banked hours.</p>
+ <label>Email</label><input id="siE" type="email" autocomplete="username" placeholder="you@example.com">
+ <label style="margin-top:8px">Password</label><input id="siP" type="password" autocomplete="current-password">
+ <div class="bar" style="margin-top:12px"><button class="pri" id="siGo" style="flex:1">Sign in</button><button id="siNew">Create account</button></div>
+ <div class="bar" style="margin-top:8px"><button class="ghost sm" id="siFor">Forgot password?</button><span class="sp" style="flex:1"></span><button class="ghost sm" id="siLocal">Use on this device only (no account)</button></div>
+ <div class="err" id="siErr"></div>
+ <p class="hint">With an account your records are saved online and work on your phone and PC. Only you can see them.</p></div></div>
+
+<div id="app" hidden>
+<!-- MONTH -->
+<section id="t-month">
+ <div class="card today-card" id="todayCard"></div>
+ <div class="card">
+  <div class="bar" style="margin-bottom:10px"><button id="mPrev" aria-label="Previous month">◀</button><b id="mName" style="font-size:18px;min-width:150px;text-align:center"></b><button id="mNext" aria-label="Next month">▶</button><button id="mNow" class="sm">This month</button><span style="flex:1"></span>
+   <button class="pri" id="mSched">📥 Enter this month's schedule</button><button id="mXl" class="sm">⬇ Excel (this month)</button></div>
+  <div class="kpis" id="mKpi"></div>
+  <div id="mFlags"></div>
+  <div class="scroll"><table id="mT"><thead><tr><th>Date</th><th>Shift</th><th>Planned</th><th>Started</th><th>Finished</th><th>Call-outs</th><th class="num">Worked</th><th class="num">Normal</th><th class="num">Excess</th><th>Note / reason</th></tr></thead><tbody id="mB"></tbody></table></div>
+  <p class="hint">Change <b>Started</b>/<b>Finished</b> only when you didn't work the planned shift (stayed late, came early). Empty = worked as planned. Excess = worked − normal hours for that day (Mon–Thu 10 h, Fri 5 h, Sat/Sun 0 h – change in Settings).</p>
+ </div>
+</section>
+<!-- DASHBOARD -->
+<section id="t-dash" hidden>
+ <div class="card"><div class="bar"><label style="margin:0">Year</label><select id="dY" style="width:auto"></select></div></div>
+ <div class="kpis" id="dKpi"></div>
+ <div class="card"><h2>Excess hours per month</h2><div class="chart" id="dChart"></div><p class="hint">Blue = more hours than normal (overtime). Red = fewer (under). Hover a bar for details.</p></div>
+ <div class="card"><h2>Month by month</h2><div class="scroll"><table><thead><tr><th>Month</th><th class="num">Days worked</th><th class="num">Normal h</th><th class="num">Worked h</th><th class="num">Leave h</th><th class="num">Overtime h</th><th class="num">Under h</th><th class="num">Net excess</th><th class="num">Weekend / holiday days</th><th class="num">Call-outs</th><th class="num">Bank after</th></tr></thead><tbody id="dB"></tbody></table></div></div>
+ <div class="card"><h2>Warning signs</h2><div id="dFlags"></div></div>
+</section>
+<!-- REPORT -->
+<section id="t-report" hidden>
+ <div class="card"><h2>Report for your manager</h2>
+  <div class="row"><div><label>From month</label><input type="month" id="rF"></div><div><label>To month</label><input type="month" id="rT"></div><div><label>Addressed to</label><input id="rTo" placeholder="e.g. Seth Castro"></div><div><label>Include</label><select id="rInc"><option value="ot">Only days with overtime</option><option value="all">Every day</option></select></div></div>
+  <div class="bar" style="margin-top:12px"><button class="pri" id="rPdf">📄 Open printable report (save as PDF)</button><button id="rXl">⬇ Excel workbook</button><button id="rCsv">⬇ CSV (daily)</button><button id="rCopy">📋 Copy summary text</button></div>
+  <p class="hint">The Excel workbook has a <b>Summary</b> sheet (one row per month), a <b>Daily log</b> (every day with times and reasons) and a <b>Weeks</b> sheet (hours per week vs 45 h).</p>
+  <div id="rPrev"></div>
+ </div>
+ <div class="card"><h2>Backup</h2><div class="bar"><button id="bkDl">⬇ Download backup file</button><label class="sm" style="margin:0"><span class="hint" style="font-weight:600">⬆ Restore from backup:</span> <input type="file" id="bkUp" accept=".json" style="width:auto"></label></div><p class="hint">Keep a backup file somewhere safe every few months.</p></div>
+</section>
+<!-- SETTINGS -->
+<section id="t-set" hidden>
+ <div class="card"><h2>About you</h2><div class="row"><div><label>Your name (on reports)</label><input id="sN"></div><div><label>Job title</label><input id="sJ" placeholder="Biomedical Manager"></div><div><label>Department / site</label><input id="sD" placeholder="Biomedical Engineering – MAIR"></div><div><label>Hours already banked before you started tracking</label><input id="sB" type="number" step="0.25" value="0"></div></div></div>
+ <div class="card"><h2>Normal hours per day</h2><div class="row" id="sNorm"></div><p class="hint" id="sWk"></p></div>
+ <div class="card"><h2>Shifts</h2><p class="hint" style="margin-top:0">Short code, name and times. Times past midnight work (e.g. night 19:00 → 07:30). These are the choices in the Shift column.</p><div id="sSh"></div><button class="sm" id="sAdd">➕ Add shift</button></div>
+ <div class="card"><h2>Day types (no times needed)</h2><p class="hint" style="margin:0">OFF = rest day · AL = annual leave · SL = sick leave · PH = public holiday (normal hours 0 that day) · TOIL = day off using banked hours · ML = other paid leave. Leave days count your normal hours, so they never show as under-time.</p></div>
+ <div class="card"><h2>Account</h2><div class="bar"><span id="acc" class="hint"></span><button id="sOut">Sign out</button></div></div>
+</section>
+</div>
+</main>
+
+<div class="modal" id="mdS"><div class="box"><h3>📥 Enter the schedule for <span id="sdM"></span></h3>
+ <p class="hint" style="margin-top:0">Choose your usual shift for each weekday, then fine-tune single days in the table. Or paste one row of codes from the roster.</p>
+ <div class="row" id="sdW"></div>
+ <div class="bar" style="margin-top:12px"><button class="pri" id="sdApply">Apply to the whole month</button><button id="sdCopy">Copy last month's pattern</button></div>
+ <h3 style="margin-top:18px;font-size:15px">…or paste from the roster</h3>
+ <textarea id="sdP" rows="2" placeholder="One code per day, starting on the 1st, e.g.  D D D D H OFF OFF D D …  (spaces, tabs or commas)"></textarea>
+ <div class="bar" style="margin-top:8px"><button id="sdPaste">Use pasted codes</button><span class="hint" id="sdPH"></span></div>
+ <label style="display:flex;gap:6px;align-items:center;margin-top:12px;color:var(--ink)"><input type="checkbox" id="sdKeep" checked style="width:auto"> Keep days I already changed (times, call-outs, notes)</label>
+ <div class="bar" style="margin-top:14px;justify-content:flex-end"><button id="sdX">Close</button></div></div></div>
+
+<div class="modal" id="mdC"><div class="box"><h3>📞 Call-outs / extra work on <span id="coD"></span></h3>
+ <p class="hint" style="margin-top:0">Extra time outside your shift (called back, came in on a day off, worked from home). Each counts on top of the shift.</p>
+ <div id="coL"></div><button class="sm" id="coAdd">➕ Add another</button>
+ <div class="bar" style="margin-top:14px;justify-content:flex-end"><button id="coX">Cancel</button><button class="pri" id="coOk">Save</button></div></div></div>
+<div class="toast" id="toast"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+<script>
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LOGO=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><defs><linearGradient id="hbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1166c9"/><stop offset="1" stop-color="#062a66"/></linearGradient></defs><rect width="96" height="96" rx="22" fill="url(#hbg)"/><circle cx="48" cy="48" r="30" fill="none" stroke="#fff" stroke-width="7"/><path d="M48 30v19l12 8" fill="none" stroke="#7fe0ff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M66 20l10-4-2 11" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="25" cy="84" r="4" fill="#ff5a5f"/><circle cx="48" cy="88" r="4" fill="#3ec3ff"/><circle cx="71" cy="84" r="4" fill="#7ee08a"/></svg>`;
+$('lgH').innerHTML=LOGO;$('lgS').innerHTML=LOGO.replace(/hbg/g,'hbg2');
+{const l=document.createElement('link');l.rel='icon';l.href='data:image/svg+xml;base64,'+btoa(LOGO);document.head.appendChild(l)}
+const toast=(m,ms=2600)=>{const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t._t);t._t=setTimeout(()=>t.style.display='none',ms)};
+const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const DT={OFF:'Rest day',AL:'Annual leave',SL:'Sick leave',PH:'Public holiday',TOIL:'Day off (uses banked hours)',ML:'Other paid leave'};
+const LEAVE=['AL','SL','ML'];
+const DEF=()=>({v:1,name:'',job:'',dept:'',open:0,norm:{0:0,1:10,2:10,3:10,4:10,5:5,6:0},
+ shifts:[{c:'D',n:'Day',f:'07:30',t:'17:30'},{c:'H',n:'Half day',f:'07:30',t:'12:30'},{c:'L',n:'Long day',f:'07:30',t:'19:30'},{c:'N',n:'Night',f:'19:30',t:'07:30'}],days:{},upd:0});
+let D=DEF(),MODE=null,UID=null,CUR=ymOf(new Date()),saveT=null,lastRemote=0,dirty=false;
+/* ---------- dates & maths ---------- */
+function pad(n){return String(n).padStart(2,'0')}
+function ymd(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function ymOf(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)}
+function parseD(s){const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d||1)}
+function daysIn(ym){const [y,m]=ym.split('-').map(Number);return new Date(y,m,0).getDate()}
+function addM(ym,n){const d=parseD(ym+'-01');d.setMonth(d.getMonth()+n);return ymOf(d)}
+function mLabel(ym,s){return parseD(ym+'-01').toLocaleDateString('en-GB',{month:s?'short':'long',year:'numeric'})}
+function tmin(t){if(!t||!/^\d{1,2}:\d{2}$/.test(t))return null;const [h,m]=t.split(':').map(Number);return h*60+m}
+function span(f,t){const a=tmin(f),b=tmin(t);if(a==null||b==null)return 0;let d=b-a;if(d<=0)d+=1440;return d/60}
+const r2=x=>Math.round(x*100)/100;
+const fh=x=>{x=r2(x);if(!x)return'0';const s=x<0?'−':'';x=Math.abs(x);const h=Math.floor(x),m=Math.round((x-h)*60);return s+(m?h+'h '+pad(m):h+'h')};
+const fx=x=>{x=r2(x);return x>0?'+'+fh(x):fh(x)};
+const cls=x=>r2(x)>0?'pos':r2(x)<0?'neg':'zero';
+const shiftOf=c=>D.shifts.find(s=>s.c===c);
+function normOf(ds,day){const dw=parseD(ds).getDay();return day&&day.s==='PH'?0:+(D.norm[dw]??0)}
+function calc(ds){const day=D.days[ds]||{};const s=day.s||'';const sh=shiftOf(s);const nrm=normOf(ds,day);
+ let pf=sh?sh.f:'',pt=sh?sh.t:'';const planned=sh?span(pf,pt):0;
+ const af=day.a||pf,at=day.b||pt;let worked=(sh||day.a||day.b)?span(af,at):0;
+ const co=(day.x||[]).reduce((a,x)=>a+span(x.f,x.t),0);worked+=co;
+ const leave=LEAVE.includes(s)?nrm:0;
+ const ex=worked+leave-nrm;
+ return{s,sh,nrm,planned,worked:r2(worked),co:r2(co),leave,ex:r2(ex),af,at,pf,pt,set:!!s,day}}
+function monthDays(ym){const n=daysIn(ym);return Array.from({length:n},(_,i)=>ym+'-'+pad(i+1))}
+function monthSum(ym){const o={ym,days:0,nrm:0,worked:0,leave:0,ot:0,ut:0,net:0,we:0,co:0,coN:0,set:0,long:0,toil:0};
+ for(const ds of monthDays(ym)){const c=calc(ds);if(!c.set&&!c.worked)continue;o.set++;o.nrm+=c.nrm;o.worked+=c.worked;o.leave+=c.leave;o.co+=c.co;o.coN+=(c.day.x||[]).length;
+  if(c.worked>0)o.days++;if(c.ex>0)o.ot+=c.ex;else o.ut+=c.ex;o.net+=c.ex;const dw=parseD(ds).getDay();if(c.worked>0&&(c.nrm===0))o.we++;if(c.worked>12)o.long++;if(c.s==='TOIL')o.toil+=c.nrm}
+ for(const k of['nrm','worked','leave','ot','ut','net','co','toil'])o[k]=r2(o[k]);return o}
+function allMonths(){const s=new Set(Object.keys(D.days).map(k=>k.slice(0,7)));s.add(CUR);return[...s].sort()}
+function bankAt(ym){let b=+D.open||0;for(const m of allMonths()){if(m>ym)break;b+=monthSum(m).net}return r2(b)}
+function weeks(ym){const W={};for(const ds of monthDays(ym)){const d=parseD(ds);const mon=new Date(d);mon.setDate(d.getDate()-((d.getDay()+6)%7));const k=ymd(mon);(W[k]=W[k]||[]).push(ds)}return W}
+function weekSum(monday){let w=0,n=0;const d=parseD(monday);for(let i=0;i<7;i++){const ds=ymd(new Date(d.getFullYear(),d.getMonth(),d.getDate()+i));const c=calc(ds);if(!c.set&&!c.worked)continue;w+=c.worked+c.leave;n+=c.nrm}return{w:r2(w),n:r2(n)}}
+function flagsFor(ym){const F=[];let run=0,runStart=null;const all=monthDays(ym);
+ // consecutive days include previous month's tail
+ const st=parseD(ym+'-01');for(let i=13;i>0;i--){const ds=ymd(new Date(st.getFullYear(),st.getMonth(),st.getDate()-i));if(calc(ds).worked>0){run++;runStart=runStart||ds}else{run=0;runStart=null}}
+ for(const ds of all){const c=calc(ds);if(c.worked>0){run++;if(!runStart)runStart=ds;if(run===7)F.push({ds,t:'r',m:'7 or more days in a row without a rest day (since '+dmy(runStart)+')'})}else{run=0;runStart=null}
+  if(c.worked>12)F.push({ds,t:'r',m:'Worked '+fh(c.worked)+' in one day'});
+  else if(c.worked>0&&c.nrm===0&&c.s!=='PH')F.push({ds,t:'w',m:'Worked on a rest day/weekend ('+fh(c.worked)+')'});
+  if(c.worked>0&&c.s==='PH')F.push({ds,t:'w',m:'Worked on a public holiday ('+fh(c.worked)+')'})}
+ for(const [mon,dd] of Object.entries(weeks(ym))){const w=weekSum(mon);if(w.w>60)F.push({ds:mon,t:'r',m:'Week of '+dmy(mon)+': '+fh(w.w)+' worked (more than 60 h)'})}
+ return F}
+const dmy=ds=>parseD(ds).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+/* ---------- storage ---------- */
+function lsGet(){try{return JSON.parse(localStorage.getItem('myhours_local')||'null')}catch(e){return null}}
+function lsSet(){try{localStorage.setItem('myhours_local',JSON.stringify(D))}catch(e){}}
+function norm_(x){const d=DEF();x=Object.assign(d,x||{});x.days=x.days||{};x.norm=Object.assign(DEF().norm,x.norm||{});if(!Array.isArray(x.shifts)||!x.shifts.length)x.shifts=DEF().shifts;return x}
+function save(){D.upd=Date.now();dirty=true;lsSet();if(MODE==='cloud'){clearTimeout(saveT);$('sync').textContent='Saving…';saveT=setTimeout(push,700)}else $('sync').textContent='Saved on this device'}
+async function push(){try{await FBX.set('hrs/'+UID,{json:JSON.stringify(D),upd:D.upd});lastRemote=D.upd;dirty=false;$('sync').textContent='✓ Saved'}catch(e){$('sync').textContent='⚠ Not saved – will retry';setTimeout(push,5000)}}
+window.addEventListener('beforeunload',e=>{if(MODE==='cloud'&&dirty){push();e.preventDefault();e.returnValue=''}});
+/* ---------- sign in ---------- */
+function showSign(msg){$('app').hidden=true;$('signin').hidden=false;$('siErr').textContent=msg||''}
+const em=e=>({'auth/invalid-credential':'Wrong email or password.','auth/wrong-password':'Wrong email or password.','auth/user-not-found':'No account with that email – press Create account.','auth/email-already-in-use':'That email already has an account – sign in instead.','auth/weak-password':'Password must be at least 6 characters.','auth/invalid-email':'That email address is not valid.','auth/too-many-requests':'Too many tries – wait a few minutes.','auth/network-request-failed':'No connection – check the network.'}[e&&e.code]||(e&&(e.code||e.message))||'Something went wrong');
+async function startCloud(u){UID=u.uid;MODE='cloud';$('who').textContent=u.email;$('acc').textContent='Signed in as '+u.email;
+ let doc=null;try{doc=await FBX.get('hrs/'+UID)}catch(e){showSign('Could not read your records ('+(e.code||e.message)+').');return}
+ const loc=lsGet();
+ if(doc&&doc.json){D=norm_(JSON.parse(doc.json));lastRemote=doc.upd||0;if(loc&&loc.upd>D.upd&&Object.keys(loc.days||{}).length&&confirm('This device has newer unsaved changes. Use them?')){D=norm_(loc);save()}}
+ else if(loc&&Object.keys(loc.days||{}).length&&confirm('Move the hours saved on this device into your account?')){D=norm_(loc);save()}
+ else{D=DEF();save()}
+ lsSet();openApp();
+ FBX.onDoc('hrs/'+UID,d=>{if(!d||!d.json||d.upd<=lastRemote||d.upd<=D.upd)return;lastRemote=d.upd;D=norm_(JSON.parse(d.json));lsSet();draw();toast('Updated from your other device')},()=>{})}
+function startLocal(){MODE='local';D=norm_(lsGet()||DEF());$('who').textContent='This device only';$('acc').textContent='Not signed in – records are kept only in this browser. Download a backup regularly.';openApp()}
+function openApp(){$('signin').hidden=true;$('app').hidden=false;$('sOut').textContent=MODE==='cloud'?'Sign out':'Sign in / create account';draw()}
+$('siGo').onclick=async()=>{const e=$('siE').value.trim(),p=$('siP').value;if(!e||!p)return $('siErr').textContent='Enter email and password';$('siErr').textContent='Signing in…';try{const u=await FBX.signIn(e,p);startCloud(u)}catch(x){$('siErr').textContent=em(x)}};
+$('siP').addEventListener('keydown',e=>{if(e.key==='Enter')$('siGo').click()});
+$('siNew').onclick=async()=>{const e=$('siE').value.trim(),p=$('siP').value;if(!e||p.length<6)return $('siErr').textContent='Enter your email and a password of at least 6 characters, then press Create account';$('siErr').textContent='Creating…';try{await FBX.createSelf(e,p);const u=FBX.user();startCloud(u)}catch(x){$('siErr').textContent=em(x)}};
+$('siFor').onclick=async()=>{const e=$('siE').value.trim();if(!e)return $('siErr').textContent='Type your email first';try{await FBX.resetPw(e);$('siErr').textContent='Password reset email sent – check your inbox (and junk).'}catch(x){$('siErr').textContent=em(x)}};
+$('siLocal').onclick=()=>{try{localStorage.setItem('myhours_mode','local')}catch(e){}startLocal()};
+$('sOut').onclick=async()=>{if(MODE==='cloud'){if(dirty)await push();await FBX.signOut();try{localStorage.removeItem('myhours_mode')}catch(e){}location.reload()}else{try{localStorage.removeItem('myhours_mode')}catch(e){}showSign()}};
+async function boot(){if(!window.FBX_DONE)await new Promise(r=>addEventListener('fbx',r,{once:true}));
+ let m=null;try{m=localStorage.getItem('myhours_mode')}catch(e){}
+ if(m==='local'||!window.FBX){if(!window.FBX&&m!=='local'){showSign('Online sign-in is not available on this network right now. You can still use it on this device only.');return}return startLocal()}
+ const u=await FBX.authReady();if(u)startCloud(u);else showSign()}
+/* ---------- tabs ---------- */
+let TAB='month';
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;TAB=b.dataset.t;[...$('tabs').children].forEach(x=>x.classList.toggle('on',x===b));['month','dash','report','set'].forEach(t=>$('t-'+t).hidden=t!==TAB);draw();scrollTo(0,0)};
+function draw(){if($('app').hidden)return;if(TAB==='month')drawMonth();if(TAB==='dash')drawDash();if(TAB==='report')drawReport();if(TAB==='set')drawSet()}
+/* ---------- month ---------- */
+function shiftOpts(sel){return '<option value="">—</option>'+D.shifts.map(s=>`<option value="${esc(s.c)}"${s.c===sel?' selected':''}>${esc(s.c)} · ${esc(s.f)}–${esc(s.t)}</option>`).join('')+Object.keys(DT).map(k=>`<option value="${k}"${k===sel?' selected':''}>${k} · ${esc(DT[k])}</option>`).join('')}
+function drawMonth(){$('mName').textContent=mLabel(CUR);const S=monthSum(CUR),bank=bankAt(CUR);
+ $('mKpi').innerHTML=`<div class="kpi"><b>${fh(S.worked)}</b><span>Worked this month</span></div><div class="kpi"><b>${fh(S.nrm)}</b><span>Normal hours</span></div><div class="kpi ot"><b>${fx(S.ot)}</b><span>Overtime (days over normal)</span></div><div class="kpi ut"><b>${fh(S.ut)}</b><span>Under (days below normal)</span></div><div class="kpi"><b class="${cls(S.net)}">${fx(S.net)}</b><span>Net excess this month</span></div><div class="kpi bk"><b>${fx(bank)}</b><span>Banked hours (all time, to end of month)</span></div>`;
+ const F=flagsFor(CUR);$('mFlags').innerHTML=F.length?`<div class="card" style="background:var(--warnb);border-color:#f5c88a;padding:10px 12px"><b>⚠ ${F.length} warning${F.length>1?'s':''} this month:</b> `+F.slice(0,6).map(f=>`<span class="tag ${f.t}">${esc(dmy(f.ds))}: ${esc(f.m)}</span>`).join('')+(F.length>6?` <span class="hint">+${F.length-6} more (Dashboard)</span>`:'')+'</div>':'';
+ const today=ymd(new Date());let h='';const W=weeks(CUR);
+ for(const [mon,dd] of Object.entries(W)){for(const ds of dd){const c=calc(ds),d=parseD(ds),dw=d.getDay(),day=c.day,sh=c.sh;
+  const tags=[];if(c.worked>12)tags.push('<span class="tag r">long day</span>');if(c.worked>0&&c.nrm===0)tags.push('<span class="tag w">'+(c.s==='PH'?'holiday':'rest day')+'</span>');if(LEAVE.includes(c.s))tags.push('<span class="tag g">'+c.s+'</span>');if(c.s==='TOIL')tags.push('<span class="tag">uses bank</span>');
+  h+=`<tr class="d${c.nrm===0?' we':''}${ds===today?' today':''}" data-d="${ds}"><td><b>${WD[dw]} ${d.getDate()}</b> ${tags.join('')}</td>
+  <td data-l="Shift"><select data-f="s">${shiftOpts(c.s)}</select></td>
+  <td data-l="Planned" class="hint">${sh?esc(sh.f+'–'+sh.t):(c.s?esc(c.s):'')}</td>
+  <td data-l="Started"><input type="time" data-f="a" value="${esc(day.a||'')}" placeholder="${esc(c.pf)}" title="Leave empty if you started as planned"></td>
+  <td data-l="Finished"><input type="time" data-f="b" value="${esc(day.b||'')}" placeholder="${esc(c.pt)}" title="Leave empty if you finished as planned"></td>
+  <td data-l="Call-outs" class="co"><button class="sm" data-co="1">${(day.x||[]).length?'📞 '+day.x.length+' · '+fh(c.co):'＋'}</button></td>
+  <td data-l="Worked" class="num"><b>${c.worked?fh(c.worked):''}</b>${day.a||day.b?'<div class="hint" style="font-size:11px">'+esc(c.af+'–'+c.at)+'</div>':''}</td>
+  <td data-l="Normal" class="num hint">${fh(c.nrm)}</td>
+  <td data-l="Excess" class="num ${cls(c.ex)}">${c.set||c.worked?fx(c.ex):''}</td>
+  <td data-l="Note / reason" class="nt"><input class="nt" data-f="n" value="${esc(day.n||'')}" placeholder="why? e.g. MRI install, breakdown ICU"></td></tr>`}
+  const w=weekSum(mon);h+=`<tr class="wk"><td colspan="6">Week of ${esc(dmy(mon))} (Mon–Sun)</td><td class="num">${fh(w.w)}</td><td class="num">${fh(w.n)}</td><td class="num ${cls(w.w-w.n)}">${fx(w.w-w.n)}</td><td>${w.w>w.n?'<span class="hint">over '+fh(w.n)+' target</span>':''}</td></tr>`}
+ $('mB').innerHTML=h;drawToday()}
+$('mB').addEventListener('change',e=>{const el=e.target,tr=el.closest('tr[data-d]');if(!tr||!el.dataset.f)return;const ds=tr.dataset.d,f=el.dataset.f;const day=D.days[ds]=D.days[ds]||{};
+ const v=el.value.trim();if(v)day[f]=v;else delete day[f];if(f==='s')day.m=1;
+ if(f==='s'&&!shiftOf(v)){delete day.a;delete day.b}
+ if((f==='a'||f==='b')&&!day.s&&v&&!day.a!==!day.b){}
+ cleanDay(ds);save();drawMonth()});
+$('mB').addEventListener('click',e=>{const b=e.target.closest('[data-co]');if(b)openCo(b.closest('tr').dataset.d)});
+function cleanDay(ds){const d=D.days[ds];if(d&&!d.s)delete d.m;if(d&&!d.s&&!d.a&&!d.b&&!d.n&&!(d.x&&d.x.length))delete D.days[ds]}
+$('mPrev').onclick=()=>{CUR=addM(CUR,-1);drawMonth()};$('mNext').onclick=()=>{CUR=addM(CUR,1);drawMonth()};$('mNow').onclick=()=>{CUR=ymOf(new Date());drawMonth()};
+/* today quick log */
+function drawToday(){const ds=ymd(new Date()),c=calc(ds),day=c.day;
+ $('todayCard').innerHTML=`<div class="bar" style="justify-content:space-between"><div><div style="font-size:13px;color:#cfe0ff;font-weight:600">TODAY · ${esc(dmy(ds))}</div><div style="font-size:20px;font-weight:800">${c.sh?esc(c.sh.n+' '+c.sh.f+'–'+c.sh.t):c.s?esc(DT[c.s]||c.s):'No shift entered'}</div><div class="hint">${c.worked?'Worked so far: '+fh(c.worked)+' · excess '+fx(c.ex):''}</div></div>
+ <div class="bar"><div><label>Started</label><input type="time" id="tdA" value="${esc(day.a||'')}" placeholder="${esc(c.pf)}"></div><div><label>Finished</label><input type="time" id="tdB" value="${esc(day.b||'')}" placeholder="${esc(c.pt)}"></div><div style="flex:1;min-width:160px"><label>Reason</label><input id="tdN" value="${esc(day.n||'')}" placeholder="e.g. stayed for breakdown" style="max-width:none"></div>
+ <div style="align-self:flex-end" class="bar"><button class="pri" id="tdNow" style="background:#fff;color:var(--g)">⏱ I'm leaving now</button><button id="tdSave">Save</button></div></div></div>`;
+ $('tdNow').onclick=()=>{const n=new Date();$('tdB').value=pad(n.getHours())+':'+pad(n.getMinutes());$('tdSave').click()};
+ $('tdSave').onclick=()=>{const day=D.days[ds]=D.days[ds]||{};const a=$('tdA').value,b=$('tdB').value,n=$('tdN').value.trim();if(a)day.a=a;else delete day.a;if(b)day.b=b;else delete day.b;if(n)day.n=n;else delete day.n;
+  if(!day.s&&(a||b)&&!(a&&b)){toast('No shift today – enter both start and finish');return}cleanDay(ds);save();toast('Saved: '+(calc(ds).worked?fh(calc(ds).worked)+' worked, '+fx(calc(ds).ex):'today'));if(CUR!==ymOf(new Date()))CUR=ymOf(new Date());drawMonth()}}
+/* call-outs */
+let CO=null;
+function openCo(ds){CO=ds;$('coD').textContent=dmy(ds);const L=(D.days[ds]&&D.days[ds].x)||[];$('coL').innerHTML='';(L.length?L:[{}]).forEach(addCoRow);$('mdC').classList.add('on')}
+function addCoRow(x){const r=document.createElement('div');r.className='row co-r';r.style.marginBottom='8px';r.innerHTML=`<div><label>From</label><input type="time" class="cf" value="${esc(x.f||'')}"></div><div><label>To</label><input type="time" class="ct" value="${esc(x.t||'')}"></div><div style="grid-column:span 2"><label>What for</label><input class="cw" value="${esc(x.w||'')}" placeholder="e.g. called back – ventilator alarm ICU"></div><div style="align-self:end"><button class="sm" onclick="this.closest('.co-r').remove()">🗑</button></div>`;$('coL').appendChild(r)}
+$('coAdd').onclick=()=>addCoRow({});$('coX').onclick=()=>$('mdC').classList.remove('on');
+$('coOk').onclick=()=>{const L=[...document.querySelectorAll('.co-r')].map(r=>({f:r.querySelector('.cf').value,t:r.querySelector('.ct').value,w:r.querySelector('.cw').value.trim()})).filter(x=>x.f||x.t||x.w);
+ if(L.some(x=>!x.f||!x.t))return toast('Each call-out needs a From and To time');const day=D.days[CO]=D.days[CO]||{};if(L.length)day.x=L;else delete day.x;cleanDay(CO);save();$('mdC').classList.remove('on');drawMonth()};
+/* schedule entry */
+$('mSched').onclick=()=>{$('sdM').textContent=mLabel(CUR);const pat=D.pat||{1:'D',2:'D',3:'D',4:'D',5:'H',6:'OFF',0:'OFF'};
+ $('sdW').innerHTML=[1,2,3,4,5,6,0].map(w=>`<div><label>${WD[w]}</label><select data-w="${w}">${shiftOpts(pat[w]||'')}</select></div>`).join('');$('sdPH').textContent='';$('mdS').classList.add('on')};
+$('sdX').onclick=()=>$('mdS').classList.remove('on');
+function applyCodes(map){const keep=$('sdKeep').checked;let n=0;for(const ds of monthDays(CUR)){const code=map(ds);if(code==null)continue;const day=D.days[ds]=D.days[ds]||{};
+  if(keep&&(day.m||day.a||day.b||day.n||(day.x&&day.x.length))&&day.s){continue}if(code)day.s=code;else delete day.s;delete day.m;if(!keep){delete day.a;delete day.b}cleanDay(ds);n++}save();$('mdS').classList.remove('on');drawMonth();toast('Schedule entered for '+n+' days')}
+$('sdApply').onclick=()=>{const pat={};document.querySelectorAll('#sdW select').forEach(s=>pat[s.dataset.w]=s.value);D.pat=pat;applyCodes(ds=>pat[parseD(ds).getDay()]||'')};
+$('sdCopy').onclick=()=>{const pm=addM(CUR,-1),cnt={};for(const ds of monthDays(pm)){const s=(D.days[ds]||{}).s;if(!s||s==='AL'||s==='SL'||s==='PH'||s==='TOIL'||s==='ML')continue;const w=parseD(ds).getDay();(cnt[w]=cnt[w]||{})[s]=(cnt[w][s]||0)+1}
+ if(!Object.keys(cnt).length)return toast('Nothing entered in '+mLabel(pm));document.querySelectorAll('#sdW select').forEach(s=>{const c=cnt[s.dataset.w];s.value=c?Object.entries(c).sort((a,b)=>b[1]-a[1])[0][0]:'OFF'});toast('Pattern from '+mLabel(pm)+' loaded – press Apply')};
+$('sdPaste').onclick=()=>{const toks=$('sdP').value.trim().split(/[\s,;|]+/).filter(Boolean).map(x=>x.toUpperCase());const ok=new Set([...D.shifts.map(s=>s.c.toUpperCase()),...Object.keys(DT),'-']);
+ const bad=[...new Set(toks.filter(t=>!ok.has(t)))];if(bad.length)return $('sdPH').innerHTML='<span class="neg">Unknown code'+(bad.length>1?'s':'')+': '+esc(bad.join(', '))+'</span> – add them in Settings ▸ Shifts, or use '+esc([...ok].join(' '));
+ const n=daysIn(CUR);if(!toks.length)return;if(toks.length>n)return $('sdPH').innerHTML='<span class="neg">'+toks.length+' codes but '+mLabel(CUR)+' has '+n+' days</span>';
+ const sc=t=>{const s=D.shifts.find(x=>x.c.toUpperCase()===t);return s?s.c:t==='-'?'':t};applyCodes(ds=>{const i=+ds.slice(8)-1;return i<toks.length?sc(toks[i]):null})};
+/* ---------- dashboard ---------- */
+function drawDash(){const ys=[...new Set(allMonths().map(m=>m.slice(0,4)))].sort().reverse();const cy=$('dY').value||CUR.slice(0,4);$('dY').innerHTML=ys.map(y=>`<option${y===cy?' selected':''}>${y}</option>`).join('');const Y=$('dY').value;
+ const ms=Array.from({length:12},(_,i)=>Y+'-'+pad(i+1)).map(monthSum);const t=ms.reduce((a,m)=>{for(const k of['nrm','worked','ot','ut','net','we','co','coN','days','long'])a[k]=(a[k]||0)+m[k];return a},{});
+ $('dKpi').innerHTML=`<div class="kpi"><b>${fh(t.worked)}</b><span>Worked in ${Y}</span></div><div class="kpi ot"><b>${fx(t.ot)}</b><span>Overtime in ${Y}</span></div><div class="kpi"><b class="${cls(t.net)}">${fx(t.net)}</b><span>Net excess in ${Y}</span></div><div class="kpi"><b>${t.we}</b><span>Rest days / holidays worked</span></div><div class="kpi"><b>${t.coN}</b><span>Call-outs (${fh(t.co)})</span></div><div class="kpi bk"><b>${fx(bankAt(ymOf(new Date())))}</b><span>Banked hours today</span></div>`;
+ const mx=Math.max(1,...ms.map(m=>Math.abs(m.net)));$('dChart').innerHTML=ms.map(m=>`<div class="c" title="${esc(mLabel(m.ym))}: worked ${fh(m.worked)}, normal ${fh(m.nrm)}, net ${fx(m.net)}"><span class="v">${m.set?fx(m.net):''}</span><div class="b${m.net<0?' n':''}" style="height:${m.set?Math.max(2,Math.abs(m.net)/mx*140):0}px"></div><span>${parseD(m.ym+'-01').toLocaleDateString('en-GB',{month:'short'})}</span></div>`).join('');
+ $('dB').innerHTML=ms.filter(m=>m.set).map(m=>`<tr><td><b>${esc(mLabel(m.ym))}</b></td><td class="num">${m.days}</td><td class="num">${fh(m.nrm)}</td><td class="num">${fh(m.worked)}</td><td class="num">${fh(m.leave)}</td><td class="num pos">${fx(m.ot)}</td><td class="num neg">${fh(m.ut)}</td><td class="num ${cls(m.net)}">${fx(m.net)}</td><td class="num">${m.we}</td><td class="num">${m.coN}</td><td class="num"><b>${fx(bankAt(m.ym))}</b></td></tr>`).join('')||'<tr><td colspan="11" class="hint">No hours entered for '+Y+' yet.</td></tr>';
+ const F=ms.flatMap(m=>m.set?flagsFor(m.ym):[]);$('dFlags').innerHTML=F.length?F.map(f=>`<div style="margin:3px 0"><span class="tag ${f.t}">${esc(dmy(f.ds))}</span> ${esc(f.m)}</div>`).join(''):'<p class="hint">No warning signs in '+Y+'.</p>'}
+$('dY').onchange=drawDash;
+/* ---------- report ---------- */
+function rng(){let f=$('rF').value,t=$('rT').value;if(!f||!t){const ms=allMonths().filter(m=>monthSum(m).set);f=f||ms[0]||CUR;t=t||ms[ms.length-1]||CUR;$('rF').value=f;$('rT').value=t}if(f>t)[f,t]=[t,f];const L=[];for(let m=f;m<=t;m=addM(m,1))L.push(m);return L}
+function drawReport(){const L=rng();const S=L.map(monthSum);const ot=r2(S.reduce((a,m)=>a+m.ot,0)),net=r2(S.reduce((a,m)=>a+m.net,0));
+ $('rPrev').innerHTML=`<p style="margin-top:12px">${esc(mLabel(L[0]))} – ${esc(mLabel(L[L.length-1]))}: <b class="pos">${fx(ot)}</b> overtime, net <b class="${cls(net)}">${fx(net)}</b>, ${S.reduce((a,m)=>a+m.we,0)} rest days/holidays worked, bank at end <b>${fx(bankAt(L[L.length-1]))}</b>.</p>`;
+ if(!$('rTo').value&&D.to)$('rTo').value=D.to}
+['rF','rT'].forEach(i=>$(i).addEventListener('change',drawReport));$('rTo').addEventListener('change',()=>{D.to=$('rTo').value.trim();save()});
+function rows(L,inc){const R=[];for(const m of L)for(const ds of monthDays(m)){const c=calc(ds);if(!c.set&&!c.worked)continue;if(inc==='ot'&&!(c.ex>0))continue;
+ R.push({Date:ds,Day:WD[parseD(ds).getDay()],Shift:c.sh?c.sh.c+' ('+c.sh.f+'–'+c.sh.t+')':(c.s?c.s+' – '+(DT[c.s]||''):''),Started:c.worked?c.af:'',Finished:c.worked?c.at:'',CallOuts:(c.day.x||[]).map(x=>x.f+'–'+x.t+(x.w?' '+x.w:'')).join('; '),Worked:c.worked,Normal:c.nrm,Leave:c.leave,Excess:c.ex,Reason:c.day.n||''})}return R}
+function summaryText(){const L=rng(),S=L.map(monthSum);return `Hours summary – ${D.name||''}${D.job?', '+D.job:''}\nPeriod: ${mLabel(L[0])} to ${mLabel(L[L.length-1])}\nNormal week: Mon–Thu ${D.norm[1]} h, Fri ${D.norm[5]} h (${weekNorm()} h/week)\n\n`+S.filter(m=>m.set).map(m=>`${mLabel(m.ym)}: worked ${fh(m.worked)} vs normal ${fh(m.nrm)} → overtime ${fx(m.ot)}, net ${fx(m.net)}${m.we?`, ${m.we} rest day(s)/holiday(s) worked`:''}${m.coN?`, ${m.coN} call-out(s)`:''}`).join('\n')+`\n\nTotal overtime: ${fx(S.reduce((a,m)=>a+m.ot,0))} · Net excess: ${fx(S.reduce((a,m)=>a+m.net,0))} · Banked hours at end: ${fx(bankAt(L[L.length-1]))}`}
+$('rCopy').onclick=async()=>{try{await navigator.clipboard.writeText(summaryText());toast('Summary copied – paste it in an email')}catch(e){prompt('Copy this:',summaryText())}};
+function dl(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
+const fn=s=>(D.name||'My').replace(/\W+/g,'_')+'_hours_'+s;
+$('rCsv').onclick=()=>{const R=rows(rng(),$('rInc').value);if(!R.length)return toast('Nothing in this period');const H=Object.keys(R[0]);const q=v=>/[",\n]/.test(String(v))?'"'+String(v).replace(/"/g,'""')+'"':v;dl(fn(rng()[0]+'_to_'+rng().slice(-1)[0])+'.csv',new Blob(['\ufeff'+[H.join(',')].concat(R.map(r=>H.map(h=>q(r[h])).join(','))).join('\r\n')],{type:'text/csv'}))};
+function xlsx(L,inc){if(!window.XLSX)return toast('Excel tool still loading – try again in a few seconds (needs internet)');const wb=XLSX.utils.book_new();const S=L.map(monthSum);
+ const sum=[['Hours summary',D.name||'',D.job||'',D.dept||''],['Period',mLabel(L[0])+' – '+mLabel(L[L.length-1])],['Normal hours','Mon–Thu '+D.norm[1]+' h, Fri '+D.norm[5]+' h, Sat '+D.norm[6]+' h, Sun '+D.norm[0]+' h = '+weekNorm()+' h/week'],[],['Month','Days worked','Normal h','Worked h','Leave h','Overtime h','Under h','Net excess h','Rest days/holidays worked','Call-outs','Call-out h','Bank after (h)']];
+ S.forEach(m=>sum.push([mLabel(m.ym),m.days,m.nrm,m.worked,m.leave,m.ot,m.ut,m.net,m.we,m.coN,m.co,bankAt(m.ym)]));
+ const tot=k=>r2(S.reduce((a,m)=>a+m[k],0));sum.push(['TOTAL',tot('days'),tot('nrm'),tot('worked'),tot('leave'),tot('ot'),tot('ut'),tot('net'),tot('we'),tot('coN'),tot('co'),bankAt(L[L.length-1])]);
+ const ws=XLSX.utils.aoa_to_sheet(sum);ws['!cols']=[{wch:16},{wch:12},{wch:10},{wch:10},{wch:9},{wch:11},{wch:9},{wch:12},{wch:22},{wch:10},{wch:10},{wch:13}];XLSX.utils.book_append_sheet(wb,ws,'Summary');
+ const R=rows(L,'all');const w2=XLSX.utils.json_to_sheet(R.length?R:[{Date:'No days entered'}]);w2['!cols']=[{wch:11},{wch:5},{wch:22},{wch:8},{wch:8},{wch:30},{wch:7},{wch:7},{wch:6},{wch:7},{wch:40}];XLSX.utils.book_append_sheet(wb,w2,'Daily log');
+ const ot=rows(L,'ot');XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(ot.length?ot:[{Date:'No overtime days'}]),'Overtime days');
+ const wk=[['Week starting (Mon)','Worked + leave h','Normal h','Excess h']];const seen=new Set();for(const m of L)for(const mon of Object.keys(weeks(m))){if(seen.has(mon))continue;seen.add(mon);const w=weekSum(mon);if(w.w||w.n)wk.push([mon,w.w,w.n,r2(w.w-w.n)])}
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(wk),'Weeks');
+ XLSX.writeFile(wb,fn(L[0]+(L.length>1?'_to_'+L[L.length-1]:''))+'.xlsx')}
+$('rXl').onclick=()=>xlsx(rng(),'all');$('mXl').onclick=()=>xlsx([CUR],'all');
+$('rPdf').onclick=()=>{const L=rng(),S=L.map(monthSum),inc=$('rInc').value,R=rows(L,inc),to=$('rTo').value.trim();const w=window.open('','_blank');if(!w)return toast('Allow pop-ups to open the report');
+ const mx=Math.max(1,...S.map(m=>Math.abs(m.net)));const tot=k=>r2(S.reduce((a,m)=>a+m[k],0));const F=L.flatMap(flagsFor);
+ w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Hours report – ${esc(D.name)}</title><style>body{font:13px/1.45 system-ui,Segoe UI,Arial;color:#14213a;margin:28px;max-width:960px}h1{margin:0;font-size:22px;color:#0a2d6e}.hd{display:flex;gap:14px;align-items:center;border-bottom:3px solid #0a2d6e;padding-bottom:10px;margin-bottom:14px}.hd svg{width:56px;height:56px}table{border-collapse:collapse;width:100%;margin:8px 0 16px}th,td{border:1px solid #d8e0ec;padding:4px 6px;text-align:left}th{background:#e6effc}td.n{text-align:right}.k{display:flex;gap:10px;margin:10px 0}.k div{flex:1;border:1px solid #d8e0ec;border-radius:10px;padding:8px 10px}.k b{display:block;font-size:20px}.p{color:#178a3e;font-weight:700}.m{color:#c0392b;font-weight:700}.ch{display:flex;align-items:flex-end;gap:6px;height:130px;border-bottom:1px solid #ccc;margin:6px 0 16px}.ch div{flex:1;text-align:center;font-size:10.5px}.ch i{display:block;background:#0b4aa2;margin:0 auto;max-width:40px}.ch i.n{background:#e6a19a}.sg{display:flex;gap:40px;margin-top:40px}.sg div{flex:1;border-top:1px solid #333;padding-top:4px}@media print{body{margin:10mm}.np{display:none}}</style></head><body>
+ <button class="np" onclick="print()" style="float:right;padding:8px 14px">🖨 Print / Save as PDF</button>
+ <div class="hd">${LOGO}<div><h1>Working hours &amp; overtime record</h1><div>${esc(D.name||'')}${D.job?' · '+esc(D.job):''}${D.dept?' · '+esc(D.dept):''}</div><div>Period: <b>${esc(mLabel(L[0]))} – ${esc(mLabel(L[L.length-1]))}</b>${to?' · Prepared for: '+esc(to):''} · Printed ${esc(new Date().toLocaleDateString('en-GB'))}</div></div></div>
+ <p>Normal working hours: Mon–Thu ${D.norm[1]} h, Fri ${D.norm[5]} h, Sat ${D.norm[6]} h, Sun ${D.norm[0]} h (${weekNorm()} h per week). Hours are counted from start to finish of each shift plus call-outs. Annual/sick leave is counted as normal hours.</p>
+ <div class="k"><div>Total worked<b>${fh(tot('worked'))}</b></div><div>Normal hours<b>${fh(tot('nrm'))}</b></div><div>Overtime<b class="p">${fx(tot('ot'))}</b></div><div>Net excess<b>${fx(tot('net'))}</b></div><div>Rest days / holidays worked<b>${tot('we')}</b></div></div>
+ <div class="ch">${S.map(m=>`<div><b>${m.set?fx(m.net):''}</b><i class="${m.net<0?'n':''}" style="height:${m.set?Math.max(2,Math.abs(m.net)/mx*95):0}px"></i>${esc(parseD(m.ym+'-01').toLocaleDateString('en-GB',{month:'short',year:'2-digit'}))}</div>`).join('')}</div>
+ <h3>Month by month</h3><table><tr><th>Month</th><th>Days worked</th><th>Normal</th><th>Worked</th><th>Overtime</th><th>Net excess</th><th>Rest days / holidays worked</th><th>Call-outs</th><th>Bank after</th></tr>${S.filter(m=>m.set).map(m=>`<tr><td>${esc(mLabel(m.ym))}</td><td class="n">${m.days}</td><td class="n">${fh(m.nrm)}</td><td class="n">${fh(m.worked)}</td><td class="n p">${fx(m.ot)}</td><td class="n">${fx(m.net)}</td><td class="n">${m.we}</td><td class="n">${m.coN}</td><td class="n"><b>${fx(bankAt(m.ym))}</b></td></tr>`).join('')}</table>
+ ${F.length?`<h3>Points of concern</h3><ul>${F.map(f=>`<li>${esc(dmy(f.ds))}: ${esc(f.m)}</li>`).join('')}</ul>`:''}
+ <h3>${inc==='ot'?'Days with overtime':'Daily record'}</h3><table><tr><th>Date</th><th>Shift</th><th>Start–finish</th><th>Call-outs</th><th>Worked</th><th>Normal</th><th>Excess</th><th>Reason</th></tr>${R.map(r=>`<tr><td>${esc(dmy(r.Date))}</td><td>${esc(r.Shift)}</td><td>${r.Worked?esc(r.Started+'–'+r.Finished):''}</td><td>${esc(r.CallOuts)}</td><td class="n">${fh(r.Worked)}</td><td class="n">${fh(r.Normal)}</td><td class="n ${r.Excess>0?'p':r.Excess<0?'m':''}">${fx(r.Excess)}</td><td>${esc(r.Reason)}</td></tr>`).join('')||'<tr><td colspan="8">None</td></tr>'}</table>
+ <div class="sg"><div>Employee: ${esc(D.name||'')}</div><div>Manager${to?': '+esc(to):''}</div><div>Date</div></div></body></html>`);w.document.close()};
+/* backup */
+$('bkDl').onclick=()=>dl(fn('backup_'+ymd(new Date()))+'.json',new Blob([JSON.stringify(D,null,1)],{type:'application/json'}));
+$('bkUp').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const x=JSON.parse(await f.text());if(!x||typeof x.days!=='object')throw 0;if(!confirm('Replace your records with this backup ('+Object.keys(x.days).length+' days)?'))return;D=norm_(x);save();draw();toast('Backup restored')}catch(_){toast('That is not a My Hours backup file')}};
+/* ---------- settings ---------- */
+function weekNorm(){return r2([0,1,2,3,4,5,6].reduce((a,w)=>a+(+D.norm[w]||0),0))}
+function drawSet(){$('sN').value=D.name||'';$('sJ').value=D.job||'';$('sD').value=D.dept||'';$('sB').value=D.open||0;
+ $('sNorm').innerHTML=[1,2,3,4,5,6,0].map(w=>`<div><label>${WD[w]}</label><input type="number" min="0" max="24" step="0.25" data-nw="${w}" value="${D.norm[w]}"></div>`).join('');$('sWk').textContent='Normal week = '+weekNorm()+' h';
+ $('sSh').innerHTML=D.shifts.map((s,i)=>`<div class="row" style="margin-bottom:6px;grid-template-columns:70px 1fr 110px 110px 60px 40px;align-items:end"><div><label>Code</label><input data-si="${i}" data-k="c" value="${esc(s.c)}" maxlength="4"></div><div><label>Name</label><input data-si="${i}" data-k="n" value="${esc(s.n)}"></div><div><label>From</label><input type="time" data-si="${i}" data-k="f" value="${esc(s.f)}"></div><div><label>To</label><input type="time" data-si="${i}" data-k="t" value="${esc(s.t)}"></div><div class="hint" style="padding-bottom:8px">${fh(span(s.f,s.t))}</div><div><button class="sm" data-sdel="${i}">🗑</button></div></div>`).join('')}
+$('t-set').addEventListener('change',e=>{const el=e.target;
+ if(el.id==='sN')D.name=el.value.trim();if(el.id==='sJ')D.job=el.value.trim();if(el.id==='sD')D.dept=el.value.trim();if(el.id==='sB')D.open=+el.value||0;
+ if(el.dataset.nw!=null){const v=+el.value;if(!(v>=0&&v<=24)){toast('Hours must be 0–24');drawSet();return}D.norm[el.dataset.nw]=v}
+ if(el.dataset.si!=null){const s=D.shifts[+el.dataset.si],k=el.dataset.k;let v=el.value.trim();
+  if(k==='c'){v=v.toUpperCase().replace(/[^A-Z0-9]/g,'');if(!v||DT[v]||D.shifts.some((x,j)=>x.c===v&&j!==+el.dataset.si)){toast('Code must be unique and not '+Object.keys(DT).join('/'));drawSet();return}const old=s.c;for(const d of Object.values(D.days))if(d.s===old)d.s=v}
+  if((k==='f'||k==='t')&&!v){toast('Enter a time');drawSet();return}s[k]=v;save();const h=el.closest('.row').querySelector('.hint');if(h)h.textContent=fh(span(s.f,s.t));return}
+ save();$('sWk').textContent='Normal week = '+weekNorm()+' h'});
+$('t-set').addEventListener('click',e=>{const b=e.target.closest('[data-sdel]');if(!b)return;const s=D.shifts[+b.dataset.sdel];const used=Object.values(D.days).filter(d=>d.s===s.c).length;if(used)return toast(`"${s.c}" is used on ${used} day(s) – change those days first`);if(D.shifts.length<2)return toast('Keep at least one shift');D.shifts.splice(+b.dataset.sdel,1);save();drawSet()});
+$('sAdd').onclick=()=>{let c='S'+(D.shifts.length+1);while(D.shifts.some(s=>s.c===c))c+='X';D.shifts.push({c,n:'New shift',f:'08:00',t:'17:00'});save();drawSet()};
+addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.modal.on').forEach(m=>m.classList.remove('on'))});
+window.__H={get D(){return D},set D(v){D=v},calc,monthSum,bankAt,flagsFor,weekSum,rows,summaryText,setCur:m=>{CUR=m;draw()}};
+boot();
+}
+</script>
+</body></html>
