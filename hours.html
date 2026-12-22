@@ -11,7 +11,7 @@ async function boot() {
   const { initializeApp, deleteApp } = await import(G + 'firebase-app.js');
   const au = await import(G + 'firebase-auth.js');
   const fs = await import(G + 'firebase-firestore.js');
-  const app = initializeApp(CFG, 'hours');
+  const app = initializeApp(CFG) /* one sign-in for all MAIR apps */;
   const auth = au.getAuth(app);
   try { await au.setPersistence(auth, au.browserLocalPersistence); } catch (e) {}
   let db;
@@ -25,6 +25,13 @@ async function boot() {
     user: () => auth.currentUser ? { uid: auth.currentUser.uid, email: auth.currentUser.email } : null,
     signIn: (e, p) => au.signInWithEmailAndPassword(auth, e, p).then(c => ({ uid: c.user.uid, email: c.user.email })),
     signOut: () => au.signOut(auth),
+    readOld: async (e, p) => {                   /* read the hours saved under an old My Hours login, without leaving yours */
+      const a2 = initializeApp(CFG, 'old' + Date.now());
+      try { const a2u = au.getAuth(a2); const c = await au.signInWithEmailAndPassword(a2u, e, p);
+        const d2 = fs.initializeFirestore(a2, { experimentalForceLongPolling: true, localCache: fs.memoryLocalCache() });
+        const s = await fs.getDoc(fs.doc(d2, 'hrs', c.user.uid)); await au.signOut(a2u); return s.exists() ? s.data() : null; }
+      finally { try { await deleteApp(a2); } catch (_) {} }
+    },
     resetPw: e => au.sendPasswordResetEmail(auth, e),
     createSelf: (e, p) => au.createUserWithEmailAndPassword(auth, e, p).then(c => c.user.uid),
     createUser: async (e, p) => {               /* make an account for someone else without signing out of yours */
@@ -113,12 +120,12 @@ td input[type=time]{width:96px;padding:5px}td select{width:auto;min-width:92px;p
 <nav id="tabs"><button data-t="month" class="on">📅 Month</button><button data-t="dash">📊 Dashboard</button><button data-t="report">📄 Report &amp; export</button><button data-t="set">⚙ Settings</button></nav>
 <main>
 <div id="signin" class="sign" hidden><div class="box"><div class="lgB" id="lgS"></div><h2 style="text-align:center;margin:8px 0 2px">My Hours</h2><p class="hint" style="text-align:center;margin:0 0 14px">Your own record of worked hours, overtime and banked hours.</p>
- <label>Email</label><input id="siE" type="email" autocomplete="username" placeholder="you@example.com">
+ <label>Your name</label><select id="siE"></select>
  <label style="margin-top:8px">Password</label><input id="siP" type="password" autocomplete="current-password">
- <div class="bar" style="margin-top:12px"><button class="pri" id="siGo" style="flex:1">Sign in</button><button id="siNew">Create account</button></div>
- <div class="bar" style="margin-top:8px"><button class="ghost sm" id="siFor">Forgot password?</button><span class="sp" style="flex:1"></span><button class="ghost sm" id="siLocal">Use on this device only (no account)</button></div>
+ <div class="bar" style="margin-top:12px"><button class="pri" id="siGo" style="flex:1">Sign in</button><button id="siNew" hidden>Create account</button></div>
+ <div class="bar" style="margin-top:8px"><button class="ghost sm" id="siFor" hidden>Forgot password?</button><span class="sp" style="flex:1"></span><button class="ghost sm" id="siLocal">Use on this device only (no account)</button></div>
  <div class="err" id="siErr"></div>
- <p class="hint">With an account your records are saved online and work on your phone and PC. Only you can see them.</p></div></div>
+ <p class="hint">Use your MAIR team password – the same one for every MAIR app. Your records are saved online, work on your phone and PC, and only you can see them. Forgot it? Ask an admin.</p></div></div>
 
 <div id="app" hidden>
 <!-- MONTH -->
@@ -157,7 +164,7 @@ td input[type=time]{width:96px;padding:5px}td select{width:auto;min-width:92px;p
  <div class="card"><h2>Normal hours per day</h2><div class="row" id="sNorm"></div><p class="hint" id="sWk"></p></div>
  <div class="card"><h2>Shifts</h2><p class="hint" style="margin-top:0">Short code, name and times. Times past midnight work (e.g. night 19:00 → 07:30). These are the choices in the Shift column.</p><div id="sSh"></div><button class="sm" id="sAdd">➕ Add shift</button></div>
  <div class="card"><h2>Day types (no times needed)</h2><p class="hint" style="margin:0">OFF = rest day · AL = annual leave · SL = sick leave · PH = public holiday (normal hours 0 that day) · TOIL = day off using banked hours · ML = other paid leave. Leave days count your normal hours, so they never show as under-time.</p></div>
- <div class="card"><h2>Account</h2><div class="bar"><span id="acc" class="hint"></span><button id="sOut">Sign out</button></div></div>
+ <div class="card"><h2>Account</h2><div class="bar"><span id="acc" class="hint"></span><button id="sOld" hidden>Bring over my old hours</button><button id="sOut">Sign out</button></div></div>
 </section>
 </div>
 </main>
@@ -244,7 +251,11 @@ window.addEventListener('beforeunload',e=>{if(MODE==='cloud'&&dirty){push();e.pr
 /* ---------- sign in ---------- */
 function showSign(msg){$('app').hidden=true;$('signin').hidden=false;$('siErr').textContent=msg||''}
 const em=e=>({'auth/invalid-credential':'Wrong email or password.','auth/wrong-password':'Wrong email or password.','auth/user-not-found':'No account with that email – press Create account.','auth/email-already-in-use':'That email already has an account – sign in instead.','auth/weak-password':'Password must be at least 6 characters.','auth/invalid-email':'That email address is not valid.','auth/too-many-requests':'Too many tries – wait a few minutes.','auth/network-request-failed':'No connection – check the network.'}[e&&e.code]||(e&&(e.code||e.message))||'Something went wrong');
-async function startCloud(u){UID=u.uid;MODE='cloud';$('who').textContent=u.email;$('acc').textContent='Signed in as '+u.email;
+async function startCloud(u){let me=null;try{me=await FBX.get('users/'+u.uid)}catch(e){}
+ if(!me||me.active!==true){showSign('This login is not on the MAIR team list. Pick your name and use your MAIR password.');return}
+ if(me.must){showSign('First sign-in: open MAIR Biomed ('+location.origin+'/hub/) to choose your password.');return}
+ if(me.role!=='admin'&&!(me.apps&&me.apps.hours===true)){showSign('Your account doesn’t include My Hours. Ask an admin to tick it in MAIR Biomed → Team & access. You can still use it on this device only.');return}
+ UID=me.hrsKey||u.uid;MODE='cloud';$('who').textContent=me.name;$('acc').textContent='Signed in as '+me.name;
  let doc=null;try{doc=await FBX.get('hrs/'+UID)}catch(e){showSign('Could not read your records ('+(e.code||e.message)+').');return}
  const loc=lsGet();
  if(doc&&doc.json){D=norm_(JSON.parse(doc.json));lastRemote=doc.upd||0;if(loc&&loc.upd>D.upd&&Object.keys(loc.days||{}).length&&confirm('This device has newer unsaved changes. Use them?')){D=norm_(loc);save()}}
@@ -253,8 +264,16 @@ async function startCloud(u){UID=u.uid;MODE='cloud';$('who').textContent=u.email
  lsSet();openApp();
  FBX.onDoc('hrs/'+UID,d=>{if(!d||!d.json||d.upd<=lastRemote||d.upd<=D.upd)return;lastRemote=d.upd;D=norm_(JSON.parse(d.json));lsSet();draw();toast('Updated from your other device')},()=>{})}
 function startLocal(){MODE='local';D=norm_(lsGet()||DEF());$('who').textContent='This device only';$('acc').textContent='Not signed in – records are kept only in this browser. Download a backup regularly.';openApp()}
-function openApp(){$('signin').hidden=true;$('app').hidden=false;$('sOut').textContent=MODE==='cloud'?'Sign out':'Sign in / create account';draw()}
-$('siGo').onclick=async()=>{const e=$('siE').value.trim(),p=$('siP').value;if(!e||!p)return $('siErr').textContent='Enter email and password';$('siErr').textContent='Signing in…';try{const u=await FBX.signIn(e,p);startCloud(u)}catch(x){$('siErr').textContent=em(x)}};
+$('sOld').onclick=()=>{const w=document.createElement('div');w.className='modal on';w.id='oldM';w.innerHTML='<div class="box"><h3>Bring over hours from your old My Hours login</h3><p class="hint" style="margin-top:0">Sign in with the email and password you used for My Hours before. Your hours are copied into this account; the old login is not changed.</p><label>Old email</label><input id="oE" type="email" autocomplete="off"><label style="margin-top:8px">Old password</label><input id="oP" type="password" autocomplete="off"><div class="err" id="oErr"></div><div class="bar" style="margin-top:12px"><span style="flex:1"></span><button id="oX">Cancel</button><button class="pri" id="oGo">Copy my hours</button></div></div>';document.body.appendChild(w);
+ w.querySelector('#oX').onclick=()=>w.remove();
+ w.querySelector('#oGo').onclick=async()=>{const e=w.querySelector('#oE').value.trim(),p=w.querySelector('#oP').value,er=w.querySelector('#oErr');if(!e||!p)return er.textContent='Enter the old email and password';er.textContent='Reading…';
+  try{const d=await FBX.readOld(e,p);if(!d||!d.json){er.textContent='No hours were found on that login.';return}
+   const old=norm_(JSON.parse(d.json)),nOld=Object.keys(old.days||{}).length,nNow=Object.keys(D.days||{}).length;
+   if(nNow&&!confirm('Replace the '+nNow+' day(s) in this account with the '+nOld+' day(s) from your old login?'))return;
+   D=old;save();lsSet();draw();w.remove();toast('Copied '+nOld+' day(s) of hours into your account')}
+  catch(x){er.textContent=em(x)}}};
+function openApp(){$('sOld').hidden=MODE!=='cloud';$('signin').hidden=true;$('app').hidden=false;$('sOut').textContent=MODE==='cloud'?'Sign out':'Sign in / create account';draw()}
+$('siGo').onclick=async()=>{const e=$('siE').value.trim(),p=$('siP').value;if(!e||!p)return $('siErr').textContent='Enter email and password';$('siErr').textContent='Signing in…';try{const r=((window.ROST&&ROST.users)||[]).find(x=>x.name===e);if(!r)return $('siErr').textContent='Pick your name';const u=await FBX.signIn(r.email,p);try{localStorage.setItem('eqaudit_online_lastname',e)}catch(_){}startCloud(u)}catch(x){$('siErr').textContent=em(x)}};
 $('siP').addEventListener('keydown',e=>{if(e.key==='Enter')$('siGo').click()});
 $('siNew').onclick=async()=>{const e=$('siE').value.trim(),p=$('siP').value;if(!e||p.length<6)return $('siErr').textContent='Enter your email and a password of at least 6 characters, then press Create account';$('siErr').textContent='Creating…';try{await FBX.createSelf(e,p);const u=FBX.user();startCloud(u)}catch(x){$('siErr').textContent=em(x)}};
 $('siFor').onclick=async()=>{const e=$('siE').value.trim();if(!e)return $('siErr').textContent='Type your email first';try{await FBX.resetPw(e);$('siErr').textContent='Password reset email sent – check your inbox (and junk).'}catch(x){$('siErr').textContent=em(x)}};
@@ -263,6 +282,8 @@ $('sOut').onclick=async()=>{if(MODE==='cloud'){if(dirty)await push();await FBX.s
 async function boot(){if(!window.FBX_DONE)await new Promise(r=>addEventListener('fbx',r,{once:true}));
  let m=null;try{m=localStorage.getItem('myhours_mode')}catch(e){}
  if(m==='local'||!window.FBX){if(!window.FBX&&m!=='local'){showSign('Online sign-in is not available on this network right now. You can still use it on this device only.');return}return startLocal()}
+ try{window.ROST=await FBX.get('public/roster')}catch(e){window.ROST=null}
+ const sel=$('siE');sel.innerHTML=((window.ROST&&ROST.users)||[]).map(x=>x.name).sort().map(n=>'<option>'+esc(n)+'</option>').join('');try{const l=localStorage.getItem('eqaudit_online_lastname');if(l)sel.value=l}catch(e){}
  const u=await FBX.authReady();if(u)startCloud(u);else showSign()}
 /* ---------- tabs ---------- */
 let TAB='month';

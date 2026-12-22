@@ -11,7 +11,7 @@ async function boot() {
   const { initializeApp, deleteApp } = await import(G + 'firebase-app.js');
   const au = await import(G + 'firebase-auth.js');
   const fs = await import(G + 'firebase-firestore.js');
-  const app = initializeApp(CFG, 'endorse');
+  const app = initializeApp(CFG) /* one sign-in for all MAIR apps */;
   const auth = au.getAuth(app);
   try { await au.setPersistence(auth, au.browserLocalPersistence); } catch (e) {}
   let db;
@@ -170,11 +170,12 @@ function signIn(msg){return new Promise(res=>{const names=people();dialog('Sign 
  $('siGo').onclick=go;$('siP').onkeydown=e=>{if(e.key==='Enter')go()}})}
 async function boot(){await new Promise(r=>{if(window.FBX_DONE)r();else addEventListener('fbx',r,{once:true})});
  if(!window.FBX){document.querySelector('main').innerHTML='<div class="card">Cannot reach the online database. Check the internet and reload.</div>';return}
- ROSTER=await FBX.get('public/e_roster');
+ ROSTER=await FBX.get('public/roster');
  let u=await FBX.authReady(),msg='';
- if(!ROSTER||!(ROSTER.users||[]).length){if(u){await FBX.signOut();u=null}await bootstrap();u=FBX.user()}
- for(;;){if(!u){await signIn(msg);u=FBX.user()}let rdErr=null;MEDOC=await FBX.get('e_users/'+u.uid).catch(e=>{rdErr=e;return null});if(MEDOC&&MEDOC.active)break;if(rdErr){await FBX.signOut();u=null;msg=rdErr.code==='permission-denied'?'That login is not an Endorsement account. Pick your name and use your Endorsement password.':'Signed in, but the database could not be reached from this network ('+(rdErr.code||rdErr.message||'error')+'). Try again, or try on mobile data.';continue}await FBX.signOut();u=null;msg='This account is not active. Ask an admin for a new one-time password.'}
- if(MEDOC.must){for(;;){const p=await newPw();try{await FBX.setPw(p);await FBX.update('e_users/'+u.uid,{must:false});MEDOC.must=false;$('dlg').close();break}catch(e){toast('Could not save: '+(e.code||e.message))}}}
+ if(!ROSTER||!(ROSTER.users||[]).length){document.querySelector('main').innerHTML='<div class="card">No accounts yet. Set up the team in Equipment Audit first.</div>';return}
+ for(;;){if(!u){await signIn(msg);u=FBX.user()}let rdErr=null;MEDOC=await FBX.get('users/'+u.uid).catch(e=>{rdErr=e;return null});if(MEDOC&&MEDOC.active)break;if(rdErr&&rdErr.code!=='permission-denied'){document.querySelector('main').innerHTML='<div class="card">Cannot reach the online database ('+(rdErr.code||'error')+'). Check the internet and reload.</div>';return}if(rdErr){await FBX.signOut();u=null;msg=rdErr.code==='permission-denied'?'That login is not on the MAIR team list. Pick your name and use your MAIR password.':'Signed in, but the database could not be reached from this network ('+(rdErr.code||rdErr.message||'error')+'). Try again, or try on mobile data.';continue}await FBX.signOut();u=null;msg='This account is not active. Ask an admin for a new one-time password.'}
+ if(MEDOC.role!=='admin'&&!(MEDOC.apps&&MEDOC.apps.endorse===true)){document.querySelector('main').innerHTML='<div class="card"><h3 style="margin-top:0">No access to Biomed Endorsement</h3><p>Your account doesn’t include this app. Ask an admin to tick it in <a href="/hub/#team">MAIR Biomed → Team &amp; access</a>.</p></div>';return}
+ if(MEDOC.must){for(;;){const p=await newPw();try{await FBX.setPw(p);await FBX.update('users/'+u.uid,{must:false});MEDOC.must=false;$('dlg').close();break}catch(e){toast('Could not save: '+(e.code||e.message))}}}
  ME=MEDOC.name;READY=true;$('who').textContent=ME.split(' ')[0];$('fab').hidden=false;status();
  FBX.onQuery('tasks',ch=>{LASTSNAP=Date.now();ch.forEach(c=>{if(c.id==='_stamp'){STAMP0=c.data&&c.data.at||STAMP0;return}c.type==='removed'?delete TASKS[c.id]:TASKS[c.id]=c.data});draw()},e=>toast('Cannot read tasks: '+(e.code||e.message)));
  FBX.onQuery('e_assets',ch=>{ch.forEach(c=>c.type==='removed'?delete ACH[c.id]:ACH[c.id]=c.data);buildAssets()},()=>{});
@@ -365,7 +366,7 @@ function bootstrap(){return new Promise(res=>{dialog('Welcome – first-time set
 async function rosterEdit(fn){const r=(await FBX.get('public/e_roster'))||{users:[]};fn(r);await FBX.set('public/e_roster',r);ROSTER=r}
 async function createAcc(name,role){const pw=otp(),email=emailFor(name);const uid=await FBX.createUser(email,pw);await FBX.set('e_users/'+uid,{name,role,must:true,active:true,email});await rosterEdit(r=>{r.users=(r.users||[]).filter(u=>u.name!==name).concat({name,email,role})});return pw}
 function showPw(n,p){dialog('One-time password',`<p>Give this to <b>${esc(n)}</b>. They choose their own password at first sign-in.</p><p style="font:800 24px monospace;letter-spacing:.15em">${esc(p)}</p><p class="hint">Link: ${esc(location.href.split('#')[0])}</p>`,'<button class="b" id="cpy">Copy</button><button class="b pri" onclick="document.getElementById(\'dlg\').close()">Done</button>');$('cpy').onclick=()=>navigator.clipboard.writeText('Biomed Endorsement – '+location.href.split('#')[0]+'\n'+n+': '+p).then(()=>toast('Copied'))}
-async function drawAcc(){if(!MEDOC||MEDOC.role!=='admin'){$('accCard').hidden=true;return}$('accCard').hidden=false;let U=[];try{U=await FBX.list('e_users')}catch(e){}const st={};U.forEach(d=>st[d.data.name]=d.data);
+async function drawAcc(){$('accCard').hidden=true;return;$('accCard').hidden=false;let U=[];try{U=await FBX.list('e_users')}catch(e){}const st={};U.forEach(d=>st[d.data.name]=d.data);
  $('accBody').innerHTML=((ROSTER&&ROSTER.users)||[]).map(u=>`<tr style="cursor:default"><td>${esc(u.name)}${u.name===ME?' (you)':''}</td><td>${u.role==='admin'?'Admin':'User'}</td><td>${st[u.name]?(st[u.name].must?'Waiting for first sign-in':'Set'):'—'}</td><td>${u.name!==ME?`<button class="b sm" data-rp="${esc(u.name)}">New password</button> <button class="b sm" data-rm="${esc(u.name)}">Remove</button>`:''}</td></tr>`).join('')}
 $('accAdd').onclick=()=>{dialog('Add a person','<label class="l">Full name</label><input id="aN"><label class="l">Role</label><select id="aR"><option value="user">User</option><option value="admin">Admin (can manage people, delete tasks)</option></select>','<button class="b pri" id="aGo">Add</button>');
  $('aGo').onclick=async()=>{const n=$('aN').value.trim();if(n.length<3)return;$('aGo').disabled=true;try{const p=await createAcc(n,$('aR').value);drawAcc();showPw(n,p)}catch(e){toast('Could not add: '+(e.code||e.message));$('aGo').disabled=false}}};
