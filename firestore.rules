@@ -1,0 +1,68 @@
+rules_version = '2';
+// MAIR Biomed apps – one sign-in (the Audit team list), access to each app ticked by admins.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function meRef()    { return /databases/$(db)/documents/users/$(request.auth.uid); }
+    function me()       { return get(meRef()).data; }
+    function member()   { return signedIn() && exists(meRef()) && me().active == true; }
+    function myName()   { return me().name; }
+    function admin()    { return member() && me().role == 'admin'; }
+    function noRoster() { return !exists(/databases/$(db)/documents/public/roster); }
+    // Access to one app: admins always; others when ticked. People set up before app access existed keep Audit + Asset Tracker.
+    function can(app)   { return member() && (me().role == 'admin'
+                            || (me().get('apps', null) == null ? (app == 'audit' || app == 'assets') : me().apps.get(app, false) == true)); }
+
+    // Names for the sign-in screen (names only)
+    match /public/roster { allow read: if true; allow write: if admin(); }
+    // One record per person. Only admins change roles or app access.
+    match /users/{uid} {
+      allow read: if member() && (uid == request.auth.uid || admin());
+      allow create: if admin() || (signedIn() && uid == request.auth.uid && noRoster() && request.resource.data.role == 'admin');
+      allow update: if admin() || (member() && uid == request.auth.uid
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['must', 'seen']));
+      allow delete: if admin();
+    }
+
+    // ---- Equipment Audit ----
+    match /assets/{d}     { allow read: if can('audit'); allow write: if admin(); }
+    match /changes/{d} {
+      allow read: if can('audit');
+      allow create: if can('audit') && request.resource.data.user == myName();
+      allow update: if can('audit') && resource.data.user == myName() && request.resource.data.user == myName()
+                    && request.resource.data.entries.size() >= resource.data.entries.size();
+      allow delete: if false;
+    }
+    match /backups/{d}    { allow read, create: if can('audit'); allow delete: if admin(); }
+    match /backupData/{d} { allow read, create: if can('audit'); allow delete: if admin(); }
+    match /presence/{name} { allow read: if can('audit'); allow write: if can('audit') && name == myName(); }
+
+    // ---- Asset Tracker ----
+    match /asset_tracker_chunks/{chunk} { allow read, write: if can('assets'); }
+
+    // ---- Biomed Endorsement ----
+    match /tasks/{d}     { allow read, create, update: if can('endorse'); allow delete: if admin(); }
+    match /handovers/{d} {
+      allow read, create: if can('endorse');
+      allow update: if can('endorse') && resource.data.by == myName();
+      allow delete: if admin();
+    }
+    match /e_assets/{d}  { allow read: if can('endorse'); allow write: if admin(); }
+    match /e_presence/{name} { allow read: if can('endorse'); allow write: if can('endorse') && name == myName(); }
+    // Old Endorsement team list – kept read-only so names can be matched; no longer used to sign in
+    match /public/e_roster { allow read: if true; allow write: if false; }
+    match /e_users/{uid}   { allow read: if admin(); allow write: if false; }
+
+    // ---- Ticket Maker: the MAIR asset list, readable only by people ticked for Ticket Maker ----
+    match /tickets_ref/{d} { allow read: if can('tickets'); allow write: if admin(); }
+
+    // ---- My Hours: private to each person. Stored under a fixed key per person (hrsKey, kept when an admin
+    //      resets their password), so hours are never lost. Reading your own record by login id also lets
+    //      you copy hours over from an old My Hours login.
+    function hKey() { return me().get('hrsKey', request.auth.uid); }
+    match /hrs/{k} {
+      allow read: if signedIn() && (request.auth.uid == k || (member() && hKey() == k));
+      allow write: if can('hours') && hKey() == k;
+    }
+  }
+}
