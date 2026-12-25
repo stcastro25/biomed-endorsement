@@ -104,6 +104,8 @@ td input[type=time]{width:96px;padding:5px}td select{width:auto;min-width:92px;p
 .dv{display:flex;gap:3px;padding:6px 2px 0}.dv .c{flex:1;display:flex;flex-direction:column;align-items:center;font-size:11px;color:var(--mut);min-width:0}.dv .up,.dv .dn{height:72px;width:100%;display:flex;flex-direction:column;align-items:center}.dv .up{justify-content:flex-end;border-bottom:1.5px solid #8a96aa}.dv .b{width:72%;max-width:34px}.dv .b.o{background:var(--ok);border-radius:4px 4px 0 0}.dv .b.u{background:var(--bad);border-radius:0 0 4px 4px}.dv .v{font-size:11px;white-space:nowrap}.dv .x{white-space:nowrap;margin-top:2px}
 tr.wk td{padding:7px 8px}.wl{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}.wl .wn{font-weight:600}.wl .wn b{font-size:15px}.wb{position:relative;display:inline-block;width:150px;height:10px;border-radius:6px;background:#d5deeb;overflow:visible;vertical-align:middle}.wb i{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:var(--pri)}.wb i.o{background:var(--ok)}.wb i.u{background:var(--bad)}.wb s{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink);text-decoration:none}
 tr.wk.w-pos td{background:var(--okb)}tr.wk.w-neg td{background:var(--badb)}
+.pk{width:18px;height:18px;margin:0 8px 0 0;vertical-align:-3px;accent-color:var(--pri);cursor:pointer}#mT tr.d.sel td{background:#e6f0ff!important}
+#selBar{position:sticky;bottom:10px;z-index:15;margin:10px 0;background:var(--card,#fff);border:2px solid var(--pri);border-radius:14px;padding:10px 12px;box-shadow:0 8px 24px #0a2d6e33;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}body.hasSel .toast{bottom:auto;top:70px}#selBar .cnt{font-weight:800;color:var(--pri);font-size:15px}#selBar select{width:auto;min-width:190px}#selBar .ds{flex-basis:100%;font-size:12px;color:var(--mut)}.qs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 4px;font-size:13px}.qs b{color:var(--mut);font-weight:600}
 #mT tr.d.ov td:first-child{box-shadow:inset 4px 0 var(--ok)}#mT tr.d.un td:first-child{box-shadow:inset 4px 0 var(--bad)}
 .wg{font-size:13px;min-width:680px}.wg td.wk1{min-width:120px}.wg th,.wg td{padding:5px 6px}.wg th.n,.wg td.n{text-align:right;white-space:nowrap}.wg th.dc,.wg td.dc{text-align:center;white-space:nowrap;min-width:46px}.wg td.dc.ov{background:var(--okb);color:var(--ok);font-weight:700}.wg td.dc.un{background:var(--badb);color:var(--bad);font-weight:700}.wg td.dc.lv{background:var(--pri2);color:var(--pri)}.wg td.dc.off{color:#98a2b3}.wg td.dc.miss{background:var(--warnb);color:var(--warn)}.wg td.dc.out{background:repeating-linear-gradient(45deg,#f1f4f8,#f1f4f8 4px,transparent 4px,transparent 8px)}.wg tr.w-pos td.wk1{box-shadow:inset 4px 0 var(--ok)}.wg tr.w-neg td.wk1{box-shadow:inset 4px 0 var(--bad)}.wnt{font-size:11px;color:var(--mut);font-weight:500}.wg tfoot td{border-top:2px solid var(--line);font-weight:600}.lgd{font-size:12px;color:var(--mut);margin-top:6px;line-height:2}.lgd .dc{display:inline-block;border:1px solid var(--line);padding:0 6px;margin:0 3px 0 10px;border-radius:5px;font-weight:700}.lgd .dc:first-child{margin-left:0}.lgd .ov{background:var(--okb);color:var(--ok)}.lgd .un{background:var(--badb);color:var(--bad)}.lgd .lv{background:var(--pri2);color:var(--pri)}.lgd .off{color:#98a2b3}.lgd .miss{background:var(--warnb);color:var(--warn)}
 .twk{margin-top:10px;padding-top:10px;border-top:1px solid #ffffff33;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:14px}.twk .wb{background:#ffffff40;width:180px}.twk .wb s{background:#fff}.twk .wb i{background:#7fe0ff}.twk .wb i.o{background:#7ee08a}
@@ -142,7 +144,8 @@ tr.wk.w-pos td{background:var(--okb)}tr.wk.w-neg td{background:var(--badb)}
    <button class="pri" id="mSched">📥 Enter this month's schedule</button><button id="mXl" class="sm">⬇ Excel (this month)</button></div>
   <div class="kpis" id="mKpi"></div>
   <div id="mFlags"></div>
-  <div class="scroll"><table id="mT"><thead><tr><th>Date</th><th>Shift</th><th>Planned</th><th>Started</th><th>Finished</th><th>Call-outs</th><th class="num">Worked</th><th class="num">Normal</th><th class="num">+/− vs normal</th><th>Note / reason</th></tr></thead><tbody id="mB"></tbody></table></div>
+  <div class="qs noprint" id="qSel"><b>Select days:</b><button class="sm" data-q="wd">Mon–Thu</button><button class="sm" data-q="fri">Fridays</button><button class="sm" data-q="we">Sat &amp; Sun</button><button class="sm" data-q="work">All workdays</button><button class="sm" data-q="all">Whole month</button><button class="sm" data-q="rest">From today on</button><span class="hint">or tick the boxes by the dates (Shift+click to tick a range)</span></div>
+  <div class="scroll"><table id="mT"><thead><tr><th><input type="checkbox" class="pk" id="pkAll" title="Select every day this month">Date</th><th>Shift</th><th>Planned</th><th>Started</th><th>Finished</th><th>Call-outs</th><th class="num">Worked</th><th class="num">Normal</th><th class="num">+/− vs normal</th><th>Note / reason</th></tr></thead><tbody id="mB"></tbody></table></div>
   <p class="hint">Change <b>Started</b>/<b>Finished</b> only when you didn't work the planned shift (stayed late, came early). Empty = worked as planned. <b>+/− vs normal</b> = worked − normal hours for that day (<span id="mNorm"></span> – change in Settings). Each week line compares the week with your <span id="mWkN"></span> h week: <span class="pos">green</span> = over, <span class="neg">red</span> = short.</p>
  </div>
 </section>
@@ -328,7 +331,7 @@ function drawMonth(){$('mName').textContent=mLabel(CUR);const S=monthSum(CUR),ba
  const today=ymd(new Date());let h='';const W=weeks(CUR);
  for(const [mon,dd] of Object.entries(W)){for(const ds of dd){const c=calc(ds),d=parseD(ds),dw=d.getDay(),day=c.day,sh=c.sh;
   const tags=[];if(c.worked>12)tags.push('<span class="tag r">long day</span>');if(c.worked>0&&c.nrm===0)tags.push('<span class="tag w">'+(c.s==='PH'?'holiday':'rest day')+'</span>');if(LEAVE.includes(c.s))tags.push('<span class="tag g">'+c.s+'</span>');if(c.s==='TOIL')tags.push('<span class="tag">uses bank</span>');if(!c.set&&!c.worked&&c.nrm>0&&ds<=today)tags.push('<span class="tag w">not entered</span>');
-  h+=`<tr class="d${c.nrm===0?' we':''}${ds===today?' today':''}${c.set||c.worked?(c.ex>0?' ov':c.ex<0?' un':''):''}" data-d="${ds}"><td><b>${WD[dw]} ${d.getDate()}</b> ${tags.join('')}</td>
+  h+=`<tr class="d${c.nrm===0?' we':''}${ds===today?' today':''}${c.set||c.worked?(c.ex>0?' ov':c.ex<0?' un':''):''}${SEL.has(ds)?' sel':''}" data-d="${ds}"><td><label style="display:inline;margin:0;cursor:pointer"><input type="checkbox" class="pk" data-pk="${ds}"${SEL.has(ds)?' checked':''} aria-label="Select ${WD[dw]} ${d.getDate()}"><b>${WD[dw]} ${d.getDate()}</b></label> ${tags.join('')}</td>
   <td data-l="Shift"><select data-f="s">${shiftOpts(c.s)}</select></td>
   <td data-l="Planned" class="hint">${sh?esc(sh.f+'–'+sh.t):(c.s?esc(c.s):'')}</td>
   <td data-l="Started"><input type="time" data-f="a" value="${esc(day.a||'')}" placeholder="${esc(c.pf)}" title="Leave empty if you started as planned"></td>
@@ -341,15 +344,45 @@ function drawMonth(){$('mName').textContent=mLabel(CUR);const S=monthSum(CUR),ba
   const W=wkInfo(mon,null,null),st=wkStat(W),nt=wkNotes(W),oth=[...new Set(W.days.filter(x=>x.ds.slice(0,7)!==CUR&&x.c&&(x.c.set||x.c.worked)).map(x=>parseD(x.ds).toLocaleDateString('en-GB',{month:'short'})))],pl=W.days.some(x=>x.ds>today&&x.c&&x.c.set);
   if(oth.length)nt.unshift('includes '+oth.join('/')+' days');if(pl)nt.push('includes planned days not worked yet');
   h+=`<tr class="wk ${W.ent?'w-'+st.k:''}"><td colspan="10"><div class="wl"><b>Week ${esc(wkLabel(W))}</b><span class="wn"><b>${fh(W.w)}</b> of ${fh(W.n||weekNorm())}</span>${wkBar(W)}<b class="${st.k}">${esc(st.t)}</b>${nt.length?'<span class="hint">'+esc(nt.join(' · '))+'</span>':''}</div></td></tr>`}
- $('mB').innerHTML=h;drawToday()}
+ $('mB').innerHTML=h;drawSel();drawToday()}
 $('mB').addEventListener('change',e=>{const el=e.target,tr=el.closest('tr[data-d]');if(!tr||!el.dataset.f)return;const ds=tr.dataset.d,f=el.dataset.f;const day=D.days[ds]=D.days[ds]||{};
  const v=el.value.trim();if(v)day[f]=v;else delete day[f];if(f==='s')day.m=1;
  if(f==='s'&&!shiftOf(v)){delete day.a;delete day.b}
  if((f==='a'||f==='b')&&!day.s&&v&&!day.a!==!day.b){}
  cleanDay(ds);save();drawMonth()});
 $('mB').addEventListener('click',e=>{const b=e.target.closest('[data-co]');if(b)openCo(b.closest('tr').dataset.d)});
+/* ---------- select several days and set them at once ---------- */
+const SEL=new Set();let LASTPK=null,UNDO_D=null;
+$('mB').addEventListener('click',e=>{const k=e.target.closest('input[data-pk]');if(!k)return;const ds=k.dataset.pk,on=k.checked;
+ if(e.shiftKey&&LASTPK&&LASTPK!==ds){const all=monthDays(CUR),i=all.indexOf(LASTPK),j=all.indexOf(ds);if(i>=0&&j>=0)all.slice(Math.min(i,j),Math.max(i,j)+1).forEach(x=>on?SEL.add(x):SEL.delete(x))}
+ else on?SEL.add(ds):SEL.delete(ds);LASTPK=ds;drawSel()});
+$('pkAll').onchange=e=>{monthDays(CUR).forEach(x=>e.target.checked?SEL.add(x):SEL.delete(x));drawSel()};
+$('qSel').onclick=e=>{const b=e.target.closest('[data-q]');if(!b)return;const q=b.dataset.q,today=ymd(new Date());
+ const f={wd:ds=>{const w=parseD(ds).getDay();return w>=1&&w<=4},fri:ds=>parseD(ds).getDay()===5,we:ds=>{const w=parseD(ds).getDay();return w===0||w===6},work:ds=>+D.norm[parseD(ds).getDay()]>0,all:()=>true,rest:ds=>ds>=today}[q];
+ const L=monthDays(CUR).filter(f);const allOn=L.length&&L.every(x=>SEL.has(x));L.forEach(x=>allOn?SEL.delete(x):SEL.add(x));
+ if(!L.length)toast('No days like that left this month');drawSel()};
+function drawSel(){document.querySelectorAll('#mB tr.d').forEach(tr=>{const on=SEL.has(tr.dataset.d);tr.classList.toggle('sel',on);const k=tr.querySelector('input[data-pk]');if(k)k.checked=on});
+ const all=monthDays(CUR),n=all.filter(x=>SEL.has(x)).length;$('pkAll').checked=n===all.length;$('pkAll').indeterminate=n>0&&n<all.length;
+ let bar=$('selBar');document.body.classList.toggle('hasSel',!!n);if(!n){if(bar)bar.remove();return}
+ if(!bar){bar=document.createElement('div');bar.id='selBar';bar.className='noprint';$('mT').closest('.scroll').after(bar);
+  bar.innerHTML=`<span class="cnt" id="selN"></span><label style="margin:0">Set to</label><select id="selS"></select><label style="margin:0;display:flex;gap:6px;align-items:center;font-weight:500"><input type="checkbox" id="selT" style="width:auto"> keep changed start/finish times</label><button class="pri" id="selGo">✓ Apply</button><button id="selClr" title="Remove the shift, times, call-outs and notes from these days">🗑 Clear days</button><button id="selNone">✕ Unselect</button><div class="ds" id="selD"></div>`;
+  $('selS').innerHTML=shiftOpts(D.lastBulk||(D.shifts[0]&&D.shifts[0].c)||'');
+  $('selGo').onclick=bulkSet;$('selNone').onclick=()=>{SEL.clear();drawSel()};
+  $('selClr').onclick=()=>{const L=[...SEL].filter(x=>D.days[x]);if(!L.length){toast('Those days are already empty');return}if(!confirm('Clear everything entered on '+L.length+' day'+(L.length>1?'s':'')+' (shift, times, call-outs and notes)?'))return;
+   UNDO_D=snap();L.forEach(x=>delete D.days[x]);save();SEL.clear();drawMonth();undoToast('Cleared '+L.length+' day'+(L.length>1?'s':''))}}
+ const L=all.filter(x=>SEL.has(x));$('selN').textContent=n+' day'+(n>1?'s':'')+' selected';
+ $('selD').textContent=L.map(x=>{const d=parseD(x);return WD[d.getDay()]+' '+d.getDate()}).join(', ')}
+function snap(){const o={};for(const x of monthDays(CUR))if(D.days[x])o[x]=JSON.parse(JSON.stringify(D.days[x]));return{ym:CUR,o}}
+function undoToast(msg){toast(msg,8000);const t=$('toast');const b=document.createElement('button');b.className='sm';b.textContent='↶ Undo';b.style.cssText='margin-left:10px;background:#fff;color:#0a2d6e';
+ b.onclick=()=>{if(!UNDO_D)return;for(const x of monthDays(UNDO_D.ym)){if(UNDO_D.o[x])D.days[x]=UNDO_D.o[x];else delete D.days[x]}UNDO_D=null;save();drawMonth();toast('Undone')};
+ t.appendChild(b);clearTimeout(t._t);t._t=setTimeout(()=>t.style.display='none',8000)}
+function bulkSet(){const code=$('selS').value,clr=$('selT').checked,L=monthDays(CUR).filter(x=>SEL.has(x));if(!L.length)return;
+ UNDO_D=snap();const isSh=!!shiftOf(code);
+ for(const ds of L){const day=D.days[ds]=D.days[ds]||{};const same=(day.s||'')===code;if(code){day.s=code;day.m=1}else delete day.s;if(!isSh||(!same&&!clr)){delete day.a;delete day.b}cleanDay(ds)}
+ if(code)D.lastBulk=code;save();SEL.clear();drawMonth();
+ const lbl=code?(shiftOf(code)?code+' · '+shiftOf(code).f+'–'+shiftOf(code).t:code+' · '+(DT[code]||'')):'no shift';undoToast('Set '+L.length+' day'+(L.length>1?'s':'')+' to '+lbl)}
 function cleanDay(ds){const d=D.days[ds];if(d&&!d.s)delete d.m;if(d&&!d.s&&!d.a&&!d.b&&!d.n&&!(d.x&&d.x.length))delete D.days[ds]}
-$('mPrev').onclick=()=>{CUR=addM(CUR,-1);drawMonth()};$('mNext').onclick=()=>{CUR=addM(CUR,1);drawMonth()};$('mNow').onclick=()=>{CUR=ymOf(new Date());drawMonth()};
+$('mPrev').onclick=()=>{CUR=addM(CUR,-1);SEL.clear();drawMonth()};$('mNext').onclick=()=>{CUR=addM(CUR,1);SEL.clear();drawMonth()};$('mNow').onclick=()=>{CUR=ymOf(new Date());SEL.clear();drawMonth()};
 /* today quick log */
 function drawToday(){const ds=ymd(new Date()),c=calc(ds),day=c.day;
  $('todayCard').innerHTML=`<div class="bar" style="justify-content:space-between"><div><div style="font-size:13px;color:#cfe0ff;font-weight:600">TODAY · ${esc(dmy(ds))}</div><div style="font-size:20px;font-weight:800">${c.sh?esc(c.sh.n+' '+c.sh.f+'–'+c.sh.t):c.s?esc(DT[c.s]||c.s):'No shift entered'}</div><div class="hint">${c.worked?'Today: '+fh(c.worked)+' · '+fx(c.ex)+' vs normal':''}</div></div>
