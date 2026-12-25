@@ -250,7 +250,7 @@ function wkInfo(mon,inP,cut){const d=parseD(mon),days=[];let w=0,n=0,lv=0,ent=0,
   if(inP&&!inP(ds)){out++;days.push({ds,k:'out'});continue}
   const c=calc(ds),has=c.set||c.worked;full+=c.nrm;
   if(cut&&ds>cut){fut++;days.push({ds,c,k:'fut'});continue}
-  if(!has){if(c.nrm>0){miss++;days.push({ds,c,k:'miss'})}else days.push({ds,c,k:'none'});continue}
+  if(!has){if(c.nrm>0&&ds<=TODAY()){miss++;days.push({ds,c,k:'miss'})}else days.push({ds,c,k:'none'});continue}
   ent++;w+=c.worked+c.leave;n+=c.nrm;lv+=c.leave;if(c.s==='PH')ph++;days.push({ds,c,k:c.ex>0?'ov':c.ex<0?'un':'eq'})}
  return{mon,sun:ymd(new Date(d.getFullYear(),d.getMonth(),d.getDate()+6)),days,w:r2(w),n:r2(n),diff:r2(w-n),lv:r2(lv),ent,miss,ph,out,fut,full:r2(full)}}
 function wkList(L,cut){const inP=inPer(L),seen=new Set(),R=[];for(const m of L)for(const mon of Object.keys(weeks(m))){if(seen.has(mon))continue;seen.add(mon);const W=wkInfo(mon,inP,cut);if(W.miss||W.w||W.n)R.push(W)}return R}
