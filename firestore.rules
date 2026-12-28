@@ -38,7 +38,11 @@ service cloud.firestore {
     match /presence/{name} { allow read: if can('audit'); allow write: if can('audit') && name == myName(); }
 
     // ---- Asset Tracker ----
-    match /asset_tracker_chunks/{chunk} { allow read, write: if can('assets'); }
+    match /asset_tracker_chunks/{chunk} { allow read: if can('assets') || can('ppm'); allow write: if can('assets'); }
+
+    // ---- PPM Checklist: shared templates and the history of done PPMs ----
+    match /ppm_templates/{d} { allow read, write: if can('ppm'); }
+    match /ppm_records/{d}   { allow read, create, update: if can('ppm'); allow delete: if admin(); }
 
     // ---- Biomed Endorsement ----
     match /tasks/{d}     { allow read, create, update: if can('endorse'); allow delete: if admin(); }
