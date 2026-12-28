@@ -97,6 +97,10 @@ dialog{border:0;border-radius:16px;padding:0;width:min(640px,96vw);box-shadow:0 
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#17212b;color:#fff;padding:10px 16px;border-radius:10px;opacity:0;transition:.25s;z-index:99;pointer-events:none}.toast.on{opacity:1}
 .fab{position:fixed;right:18px;bottom:18px;width:56px;height:56px;border-radius:50%;background:var(--g);color:#fff;border:0;font-size:30px;box-shadow:0 6px 18px #0004;cursor:pointer;z-index:6}
 section[hidden]{display:none}.hint{color:var(--mut);font-size:12.5px}.empty{color:var(--mut);text-align:center;padding:20px}
+.depbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}.depbar label{margin:0;font-weight:600;font-size:13px}.depbar .depSel{width:auto;min-width:180px;max-width:100%}
+.depOn{background:#e0f2fe;color:#075985;border:1px solid #7dd3fc;border-radius:999px;padding:4px 6px 4px 12px;font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:6px}.depOn button{border:0;background:#0369a1;color:#fff;border-radius:999px;width:22px;height:22px;cursor:pointer;font-size:13px;line-height:1}
+.depOn[hidden],.depbar[hidden]{display:none!important}
+html.mair-dark .depOn{background:#0E2D3D;color:#7dd3fc;border-color:#1E5A7A}
 .flt{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.flt>*{flex:1 1 150px}
 table.t{width:100%;border-collapse:collapse;font-size:13px}table.t th,table.t td{padding:7px;border-bottom:1px solid var(--line);text-align:left}table.t th{color:var(--mut);font-size:12px}table.t tr{cursor:pointer}
 </style>
@@ -104,7 +108,7 @@ table.t{width:100%;border-collapse:collapse;font-size:13px}table.t th,table.t td
 <nav class="tabs" id="tabs"><button data-t="dash" class="on">Dashboard</button><button data-t="board">Board</button><button data-t="list">All tasks</button><button data-t="ho">Shift handover</button><button data-t="me">Account</button></nav>
 <main>
 <section id="t-dash">
- <div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button class="b pri" id="shareBtn">📤 Share update (picture / message)</button></div>
+ <div class="depbar"><label for="dDep">Department</label><select id="dDep" class="depSel"></select><span class="depOn" id="depOn" hidden></span><span style="flex:1"></span><button class="b pri" id="shareBtn">📤 Share update (picture / message)</button></div>
  <div class="kpis" id="kpis"></div>
  <div class="cols">
   <div>
@@ -118,8 +122,9 @@ table.t{width:100%;border-collapse:collapse;font-size:13px}table.t th,table.t td
   </div>
  </div>
 </section>
-<section id="t-board" hidden><div class="flt"><select id="bOwner"></select><select id="bCat"></select><select id="bDep"></select><input id="bQ" placeholder="Search…"></div><div class="btabs" id="btabs"></div><div class="board" id="board"></div><p class="hint">Use the buttons on each card to move it or add an update. On a computer you can also drag cards between columns.</p></section>
-<section id="t-list" hidden><div class="flt"><input id="lQ" placeholder="Search title, asset, location…"><select id="lSt"></select><select id="lOwner"></select><select id="lPri"></select></div>
+<section id="t-board" hidden><div class="flt"><select id="bOwner"></select><select id="bCat"></select><select id="bDep" class="depSel" aria-label="Department"></select><input id="bQ" placeholder="Search…"></div><div class="btabs" id="btabs"></div><div class="board" id="board"></div><p class="hint">Use the buttons on each card to move it or add an update. On a computer you can also drag cards between columns.</p></section>
+<section id="t-list" hidden><div class="flt"><input id="lQ" placeholder="Search title, asset, location…"><select id="lDep" class="depSel" aria-label="Department"></select><select id="lSt"></select><select id="lOwner"></select><select id="lPri"></select></div>
+ <div class="depbar" id="lDepBar" hidden><span class="depOn" id="lDepOn"></span><span style="flex:1"></span><button class="b pri" id="lShare">📤 Share update for this department</button></div>
  <div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th>Task</th><th>Status</th><th>Priority</th><th>Owner</th><th>Due</th><th>Asset / location</th><th>Updated</th></tr></thead><tbody id="lBody"></tbody></table></div></section>
 <section id="t-ho" hidden>
  <div class="card"><h3>Write my handover</h3><p class="hint">What's done, what's ongoing, what the next person must know. Your open tasks are attached automatically.</p>
@@ -255,7 +260,7 @@ $('fab').onclick=()=>openTask(null);
 function shareDlg(){const L=list(),U=a=>[...new Set(a.filter(Boolean))].sort();
  const o=(a,l)=>`<option value="">${l}</option>`+a.map(x=>`<option>${esc(x)}</option>`).join('');
  dialog('Share an update',`<div class="shf">
- <div><label>Department</label><select id="sDep">${o(U(L.map(t=>t.dept)),'All departments (with tasks)')}</select></div><div><label>Room / location contains</label><input id="sLoc" placeholder="optional, e.g. Bed 4"></div>
+ <div><label>Department</label><select id="sDep"><option value="">All departments (with tasks)</option>${depOpts(L).map(x=>`<option value="${esc(x.k)}" ${x.k===DEP?'selected':''}>${esc(x.label)}</option>`).join('')}</select></div><div><label>Room / location contains</label><input id="sLoc" placeholder="optional, e.g. Bed 4"></div>
  <div><label>Category</label><select id="sCat">${o(U(L.map(t=>t.cat)),'All categories')}</select></div>
  <div><label>Assigned to</label><select id="sOwn">${o(U(L.map(t=>t.owner)),'Everyone')}</select></div>
  <div><label>Priority</label><select id="sPri">${o(PRI,'Any priority')}</select></div>
@@ -273,11 +278,11 @@ function shareDlg(){const L=list(),U=a=>[...new Set(a.filter(Boolean))].sort();
  shareGen()}
 const shName=()=>'Biomed_update_'+($('sDep').value||$('sLoc').value||'all').replace(/\W+/g,'_')+'_'+new Date().toISOString().slice(0,10);
 function shareSel(){const dp=$('sDep').value,loc=$('sLoc').value.trim().toLowerCase(),c=$('sCat').value,ow=$('sOwn').value,p=$('sPri').value,d=+$('sDays').value,q=$('sQ').value.trim().toLowerCase(),st=[...document.querySelectorAll('.sSt:checked')].map(x=>x.value),since=d?Date.now()-d*864e5:0;
- return list().filter(t=>st.includes(t.status)&&(!dp||t.dept===dp)&&(!loc||(t.loc||'').toLowerCase().includes(loc))&&(!c||t.cat===c)&&(!ow||t.owner===ow)&&(!p||t.pri===p)&&(!q||[t.title,t.asset,t.desc].join(' ').toLowerCase().includes(q))&&(!since||t.status!=='done'||new Date(t.updated||t.created).getTime()>=since)&&(!since||t.status==='doing'||t.status==='blocked'||t.status==='todo'||new Date(t.updated||t.created).getTime()>=since))}
+ return list().filter(t=>st.includes(t.status)&&(!dp||dk(t.dept)===dp)&&(!loc||(t.loc||'').toLowerCase().includes(loc))&&(!c||t.cat===c)&&(!ow||t.owner===ow)&&(!p||t.pri===p)&&(!q||[t.title,t.asset,t.desc].join(' ').toLowerCase().includes(q))&&(!since||t.status!=='done'||new Date(t.updated||t.created).getTime()>=since)&&(!since||t.status==='doing'||t.status==='blocked'||t.status==='todo'||new Date(t.updated||t.created).getTime()>=since))}
 function lastTxt(t){const n=(t.notes||[]).filter(x=>!/^Status →/.test(x.text)).slice(-1)[0];return n?n.text:''}
 const PL={doing:['🔧','Being repaired / worked on','#0b6bd6'],blocked:['⏳','Waiting – parts, vendor or approval','#c26a00'],todo:['📋','Scheduled – not started yet','#5b6b82'],done:['✅','Completed – ready to use','#178a3e']};
 const dmy=d=>{if(!d)return'';const x=new Date(d.length===10?d+'T00:00':d);return x.toLocaleDateString('en-GB',{day:'numeric',month:'short'})};
-function shareGen(){const T=shareSel(),depN=$('sDep').value,room=$('sLoc').value.trim(),dep=[depN,room].filter(Boolean).join(' – '),title=$('sTitle').value.trim()||'Equipment status update',wn=$('sNotes').checked,ct=$('sCt').value.trim(),today=new Date().toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+function shareGen(){const T=shareSel(),depN=$('sDep').value?($('sDep').selectedOptions[0]||{}).textContent:'',room=$('sLoc').value.trim(),dep=[depN,room].filter(Boolean).join(' – '),title=$('sTitle').value.trim()||'Equipment status update',wn=$('sNotes').checked,ct=$('sCt').value.trim(),today=new Date().toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
  try{localStorage.setItem('endorse_contact',ct)}catch(e){}
  const order=['doing','blocked','todo','done'];T.sort((a,b)=>order.indexOf(a.status)-order.indexOf(b.status)||(b.updated||'').localeCompare(a.updated||''));
  $('sCount').textContent=T.length+' item'+(T.length==1?'':'s')+' match these filters';
@@ -310,11 +315,26 @@ function shareGen(){const T=shareSel(),depN=$('sDep').value,room=$('sLoc').value
  x.fillStyle='#0a2d6e';rr(x,0,H-90,W,90,0);x.fill();x.fillStyle='#fff';x.font='bold 25px '+F;x.fillText('Questions? Contact Biomedical Engineering'+(ct?' – '+ct:''),P,H-50);x.fillStyle='#b9d3ff';x.font='20px '+F;x.fillText('Generated '+fmt(new Date().toISOString())+' · Biomed Endorsement',P,H-20);
  $('shImg').src=cv.toDataURL('image/png')}
 function rr(x,a,b,w,h,r){x.beginPath();x.moveTo(a+r,b);x.arcTo(a+w,b,a+w,b+h,r);x.arcTo(a+w,b+h,a,b+h,r);x.arcTo(a,b+h,a,b,r);x.arcTo(a,b,a+w,b,r);x.closePath()}
-$('shareBtn').onclick=shareDlg;
+$('shareBtn').onclick=shareDlg;$('lShare').onclick=shareDlg;
 $('asFile').onchange=e=>{const f=e.target.files[0];if(f)importAssets(f);e.target.value=''};
 
 /* ---------- drawing ---------- */
-function draw(){if(!READY)return;const L=list();
+/* ---------- one department filter for Dashboard, Board and All tasks (remembered on this device) ---------- */
+const dk=s=>String(s||'').toUpperCase().replace(/\./g,'').replace(/[\s_-]+/g,' ').trim();
+let DEP=(()=>{try{return localStorage.getItem('endorse_dep')||''}catch(e){return''}})();
+function depOpts(L){const m=new Map();L.forEach(t=>{const k=dk(t.dept);if(!k)return;const o=m.get(k)||{k,n:0,names:{}};o.n++;o.names[t.dept.trim()]=(o.names[t.dept.trim()]||0)+1;m.set(k,o)});
+ return[...m.values()].map(o=>({k:o.k,label:Object.entries(o.names).sort((a,b)=>b[1]-a[1])[0][0],n:o.n})).sort((a,b)=>a.label.localeCompare(b.label))}
+const depLabel=L=>{const o=depOpts(L).find(x=>x.k===DEP);return o?o.label:DEP};
+function fillDep(L){const O=depOpts(L);if(DEP&&!O.some(o=>o.k===DEP))O.unshift({k:DEP,label:DEP,n:0});
+ document.querySelectorAll('.depSel').forEach(el=>{el.innerHTML=`<option value="">All departments</option>`+O.map(o=>`<option value="${esc(o.k)}">${esc(o.label)} (${o.n})</option>`).join('');el.value=DEP});
+ const lab=DEP?depLabel(L):'',on=$('depOn');on.hidden=!DEP;if(DEP)on.innerHTML=`Showing <b>${esc(lab)}</b> only <button type="button" data-depclr title="Show all departments" aria-label="Show all departments">✕</button>`;
+ $('shareBtn').textContent=DEP?'📤 Share update for '+lab:'📤 Share update (picture / message)';
+ const lb=$('lDepBar');if(lb){lb.hidden=!DEP;if(DEP)$('lDepOn').innerHTML=`Showing <b>${esc(lab)}</b> only <button type="button" data-depclr title="Show all departments" aria-label="Show all departments">✕</button>`}}
+function setDep(v){DEP=v||'';try{localStorage.setItem('endorse_dep',DEP)}catch(e){}draw()}
+document.addEventListener('change',e=>{if(e.target.classList&&e.target.classList.contains('depSel'))setDep(e.target.value)});
+document.addEventListener('click',e=>{if(e.target.closest('[data-depclr]'))setDep('')});
+const byDep=L=>DEP?L.filter(t=>dk(t.dept)===DEP):L;
+function draw(){if(!READY)return;const ALL=list();if(TAB==='dash'||TAB==='board'||TAB==='list')fillDep(ALL);const L=TAB==='ho'||TAB==='me'?ALL:byDep(ALL);
  if(TAB==='dash')drawDash(L);if(TAB==='board')drawBoard(L);if(TAB==='list')drawList(L);if(TAB==='ho')drawHo(L);if(TAB==='me'){$('meInfo').textContent='Signed in as '+ME+(MEDOC.role==='admin'?' (admin)':'');drawAcc()}}
 function drawDash(L){const wk=Date.now()-7*864e5;const c=s=>L.filter(t=>t.status===s).length;
  const K=[['To start',c('todo'),'var(--todo)','todo'],['Ongoing',c('doing'),'var(--doing)','doing'],['On hold / waiting',c('blocked'),'var(--block)','blocked'],['Overdue',L.filter(overdue).length,'var(--bad)','od'],['Done this week',L.filter(t=>t.status==='done'&&new Date(t.doneAt||t.updated)>wk).length,'var(--done)','done']];
@@ -332,7 +352,7 @@ function drawDash(L){const wk=Date.now()-7*864e5;const c=s=>L.filter(t=>t.status
 $('kpis').onclick=e=>{const k=e.target.closest('.kpi');if(!k)return;show('list');$('lSt').value=k.dataset.k;drawList(list())};
 $('feed').onclick=e=>{const a=e.target.closest('[data-open]');if(a)openTask(a.dataset.open)};
 function fillSel(id,first,arr,val){const el=$(id);const v=el.value;el.innerHTML=`<option value="">${first}</option>`+arr.map(x=>Array.isArray(x)?`<option value="${esc(x[0])}">${esc(x[1])}</option>`:`<option>${esc(x)}</option>`).join('');el.value=val??v}
-function drawBoard(L){fillSel('bOwner','Everyone',people());fillSel('bCat','All categories',CAT);fillSel('bDep','All departments',[...new Set(L.map(t=>t.dept).filter(Boolean))].sort());const o=$('bOwner').value,c=$('bCat').value,dp=$('bDep').value,q=$('bQ').value.toLowerCase();
+function drawBoard(L){fillSel('bOwner','Everyone',people());fillSel('bCat','All categories',CAT);const o=$('bOwner').value,c=$('bCat').value,dp='',q=$('bQ').value.toLowerCase();
  const F=L.filter(t=>(!o||t.owner===o)&&(!c||t.cat===c)&&(!dp||t.dept===dp)&&(!q||[t.title,t.asset,t.dept,t.loc,t.desc].join(' ').toLowerCase().includes(q)));
  $('btabs').innerHTML=Object.entries(ST).map(([k,v])=>`<button data-bt="${k}" class="${k===BT?'on':''}">${v} ${F.filter(t=>t.status===k).length}</button>`).join('');
  $('board').innerHTML=Object.entries(ST).map(([k,v])=>{const T=F.filter(t=>t.status===k).sort((a,b)=>(b.updated||'').localeCompare(a.updated||''));return`<div class="colm ${k===BT?'show':''}" data-col="${k}"><h4><span style="color:${STC[k]}">● ${v}</span><span class="pill">${T.length}</span></h4>${T.slice(0,k==='done'?30:200).map(taskCard).join('')}</div>`}).join('')}
