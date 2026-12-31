@@ -43,6 +43,8 @@ service cloud.firestore {
     // ---- PPM Checklist: shared templates and the history of done PPMs ----
     match /ppm_templates/{d} { allow read, write: if can('ppm'); }
     match /ppm_records/{d}   { allow read, create, update: if can('ppm'); allow delete: if admin(); }
+    // MEDEQUIP form library: everyone with PPM Checklist can use it; only admins import it
+    match /ppm_lib/{d}       { allow read: if can('ppm'); allow write: if admin(); }
 
     // ---- Biomed Endorsement ----
     match /tasks/{d}     { allow read, create, update: if can('endorse'); allow delete: if admin(); }
